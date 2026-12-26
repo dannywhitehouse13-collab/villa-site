@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { d1, serve } from './local.mjs';
 import worker from '../src/worker.js';
 import { shape, WAITS } from '../src/feed.js';
+import { points, table, matchOf, poll, dayOf } from '../src/fans.js';
 const KEY = 'a-long-test-password', port = 8791, O = `http://localhost:${port}`, env = { DB: d1(), ADMIN_KEY: KEY, BOARD_MODE: 'approve' }, s = await serve(worker, env, port);
 const jar = () => { const c = {}; return async (path, body, h = {}) => { const r = await fetch(O + '/api/' + path, { method: body ? 'POST' : 'GET', headers: { cookie: Object.entries(c).map(x => x.join('=')).join('; '), ...(body ? { 'content-type': 'application/json', origin: O } : {}), ...h }, body: body && JSON.stringify(body) }); const k = r.headers.get('set-cookie'); if (k) { const [n, v] = k.split(';')[0].split('='); c[n] = v; } return { s: r.status, ...(await r.json()) }; }; };
 const A = jar(), B = jar(), W = jar(), K = c => c.repeat(64), post = (id, t = 'Hi') => ({ op: 'set', path: 'posts/' + id, data: { title: t, body: 'Body', cat: 'Tactics', by: 'Someone else' } });
@@ -74,4 +75,23 @@ refuse = 3; assert.match(await chk(), /Ready for live matches/, 'a refusal is tr
 assert.ok((await env2.DB.prepare("SELECT n FROM kv WHERE k = 'schedlock'").first()).n < Date.now() - 34e5, 'a refused schedule is retried soon'); refuse = 0; await chk();
 await real('http://localhost:8793/api/state'); await env2.last; const now1 = calls.length; for (let i = 0; i < 5; i++) { await real('http://localhost:8793/api/state'); await env2.last; }
 const st2 = await (await real('http://localhost:8793/api/state')).json(); assert.equal(st2.live.current.gv, 2); assert.equal(st2.fx.length, 1); assert.equal(calls.length, now1, 'many viewers share one request'); assert.ok(!JSON.stringify(st2).includes(env2.APISPORTS_KEY));
+// prediction league
+const hr = { h: 1, g: [2, 1], t: 1e12, o: 'Leeds', c: 'PL' }, aw = { ...hr, h: 0 };
+assert.deepEqual([points({ h: 2, a: 1 }, hr), points({ h: 1, a: 0 }, hr), points({ h: 1, a: 2 }, hr), points({ h: 1, a: 2 }, aw), points({ h: 1, a: 1 }, hr)], [3, 1, 0, 3, 0], 'scores are home first, whichever side Villa are');
+const pr = (u, h, a, x = {}) => ({ u, name: u, h, a, k: 1e12, hm: 1, o: 'Leeds United', c: 'PL', ...x }), lt = table([pr('a', 1, 0), pr('b', 2, 1), pr('c', 3, 0), pr('d', 0, 0, { hm: 0 }), pr('e', 2, 1, { k: 1e12 - 20 * 864e5 })], [hr]);
+assert.deepEqual(lt.map(e => [e.pos, e.u, e.pts]), [[1, 'b', 3], [1, 'e', 3], [3, 'a', 1], [3, 'c', 1]], 'ties share a place, postponed matches still count, other matches do not');
+const KV = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { v: JSON.stringify(v) }])), mt = +new Date('2027-01-16T17:30Z'), sc = (t, x) => KV({ sched: [{ id: 'as5', t: +new Date(t), o: 'Man Utd', h: 1, c: 'Premier League', s: 'NS', g: [0, 0], ...x }] });
+assert.equal(matchOf('mun1', sc('2027-01-16T15:00Z'), 1).k, mt, 'a 15:00 placeholder is ignored'); assert.equal(matchOf('mun1', sc('2027-01-16T12:30Z'), 1).k, mt - 5 * 36e5, 'a real change is used'); assert.equal(matchOf('mun1', sc('2027-01-16T12:30Z', { s: '1H' }), 1).open, false); assert.equal(matchOf('nope', sc('2027-01-16T12:30Z'), 1), null);
+const dn = KV({ done: [{ id: 'as9', t: mt, o: 'Man Utd', h: 1, c: 'PL', g: [1, 0] }], recap: { [dayOf(mt)]: { pl: [1, 2] } } }); assert.equal(poll(dn, mt + 1e6).open, true); assert.equal(poll(dn, mt + 4 * 864e5).open, false);
+// tables and votes through the site itself
+const kvs = o => Promise.all(Object.entries(o).map(([k, v]) => env.DB.prepare('UPDATE kv SET v = ? WHERE k = ?').bind(JSON.stringify(v), k).run())), today = dayOf(Date.now()), vote = (n, m = today) => ({ op: 'set', path: 'votes/x', data: { m, n } });
+await kvs({ done: [{ id: 'as9', t: Date.now() - 72e5, o: 'Leeds', h: 1, c: 'PL', g: [1, 0] }], recap: { [today]: { pl: [7, 11] } } });
+const V = jar(), N = jar(); assert.equal((await V('signup', join('Voter1', 'c'))).s, 200);
+assert.equal((await N('write', vote(7))).s, 401, 'votes need an account'); assert.equal((await V('write', vote(99))).s, 400, 'only players who played'); assert.equal((await V('write', vote(7, '2020-01-01'))).s, 400);
+let xt = await V('extra'); assert.equal(xt.poll.n, null, 'the score is hidden until you vote');
+assert.equal((await V('write', vote(7))).s, 200); assert.equal((await V('write', vote(11))).s, 200); xt = await V('extra'); assert.deepEqual([xt.poll.total, xt.poll.mine, xt.poll.n], [1, 11, { 11: 1 }], 'one vote each, and it can change');
+assert.ok(!JSON.stringify((await V('state')).docs).includes('votes/') && !('votes' in (await V('state')).docs), 'who voted for whom stays private');
+const guess = { op: 'set', path: 'predictions/x', data: { m: 'liv1', h: 2, a: 1 } }, before = Date.now() < +new Date('2026-12-30T20:15Z');
+if (before) { let g = await V('write', guess); assert.equal(g.wait, true, 'a new name waits'); const vu = (await V('state')).me.id;
+  assert.equal((await W('admin', { do: 'approve', path: 'predictions/liv1_' + vu })).s, 200); assert.equal((await V('write', guess)).wait, false); assert.equal((await V('write', post('pv1'))).wait, true, 'posts still need their own approval'); }
 console.log('All tests passed'); s.close(); s2.close();

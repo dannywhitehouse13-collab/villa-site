@@ -1,8 +1,8 @@
 // Claret and Blue Corner: API for the board, chat, predictions and the live match.
 // Secrets (set in Cloudflare, never in this repo): ADMIN_KEY, APISPORTS_KEY (optional).
-import { FIX } from '../public/data.js';
 import { link } from '../public/embed.js';
-import { syncSchedule, syncLive } from './feed.js';
+import { syncAll } from './feed.js';
+import { extra, matchOf, poll } from './fans.js';
 
 const LISTS = { posts: 100, replies: 500, ups: 2000, predictions: 500, chat: 200, pics: 400 };
 const FIELDS = { posts: { title: 100, body: 2000, cat: 30 }, replies: { p: 40, body: 1000 }, chat: { m: 40, body: 300 }, pics: { m: 40 } };
@@ -26,7 +26,7 @@ const setup = db => ready ??= db.batch([
   'CREATE TABLE IF NOT EXISTS hits (k TEXT, t INTEGER)',
   'CREATE INDEX IF NOT EXISTS hits_k ON hits (k, t)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, n INTEGER DEFAULT 0)',
-  "INSERT OR IGNORE INTO kv (k, v, n) VALUES ('rev', '', 1), ('live', '{}', 0), ('ball', '', 0), ('sched', '[]', 0), ('livelock', '', 0), ('schedlock', '', 0)"
+  "INSERT OR IGNORE INTO kv (k, v, n) VALUES ('rev', '', 1), ('live', '{}', 0), ('ball', '', 0), ('sched', '[]', 0), ('livelock', '', 0), ('schedlock', '', 0), ('done', '[]', 0), ('recap', '{}', 0), ('recaplock', '', 0), ('tab39', '', 0), ('tab2', '', 0)"
 ].map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
 const bump = db => db.prepare("UPDATE kv SET n = n + 1 WHERE k = 'rev'").run();
 
@@ -47,7 +47,7 @@ const kv = async db => Object.fromEntries((await db.prepare('SELECT k, v, n FROM
 
 async function state(req, env, ctx, url) {
   const me = await who(req, env), k = await kv(env.DB), out = { me: { id: me.u, name: me.name, acc: me.acc, owner: me.owner }, rev: k.rev.n, lr: k.live.n + k.ball.n };
-  if (env.APISPORTS_KEY) ctx.waitUntil(Promise.all([syncSchedule(env), syncLive(env)]).catch(e => console.error('feed', e.message)));
+  if (env.APISPORTS_KEY) ctx.waitUntil(syncAll(env));
   out.live = { current: k.live.v === '{}' ? null : JSON.parse(k.live.v), ball: k.ball.v ? JSON.parse(k.ball.v) : null };
   out.fx = JSON.parse(k.sched.v);
   if (url.searchParams.get('r') === String(k.rev.n)) return json(out);
@@ -73,8 +73,8 @@ async function write(req, env, b) {
     await db.prepare('UPDATE kv SET v = ?, n = n + 1 WHERE k = ?').bind(JSON.stringify(v), key).run();
     return json({ ok: true });
   }
-  if (!LISTS[col]) throw new Bad('That address isn\'t valid.');
-  if (b.op === 'delete') {
+  if (!LISTS[col] && col !== 'votes') throw new Bad('That address isn\'t valid.');
+  if (b.op === 'delete' && col !== 'votes') {
     let path = col + '/' + id;
     if (col === 'ups') path = 'ups/' + id.split('_')[0] + '_' + me.u;
     const r = await db.prepare('SELECT u FROM docs WHERE path = ?').bind(path).first();
@@ -97,12 +97,18 @@ async function write(req, env, b) {
     if (col === 'pics') { const l = link(d.url); if (!l) throw new Bad('That link isn\'t from a site we can show. Copy the link to the post itself.'); v.url = l.url; v.cap = d.cap ? clean(d.cap, 120) : ''; }
     if (col === 'replies' && !await db.prepare("SELECT 1 x FROM docs WHERE path = ? AND st = 1").bind('posts/' + v.p).first()) throw new Bad('That topic isn\'t there any more.');
     if (await db.prepare('SELECT 1 x FROM docs WHERE path = ?').bind(path).first()) throw new Bad('That was already posted.', 409);
-    st = me.owner || usr.ok || env.BOARD_MODE === 'open' ? 1 : 0;
+    st = me.owner || usr.ok === 1 || env.BOARD_MODE === 'open' ? 1 : 0;
+  } else if (col === 'votes') {
+    const q = poll(await kv(db), now); v = { m: q?.key, n: d.n };
+    if (!q?.open || d.m !== q.key) throw new Bad('Voting for this match has closed.');
+    if (!q.men.includes(d.n)) throw new Bad('That player didn\'t play in this match.');
+    path = `votes/${q.key}_${u}`;
   } else if (col === 'ups') { v.p = clean(d.p, 40); path = 'ups/' + v.p + '_' + u; if (!await db.prepare('SELECT 1 x FROM docs WHERE path = ?').bind('posts/' + v.p).first()) throw new Bad('That topic isn\'t there any more.'); }
   else {
     v.m = clean(d.m, 40); v.by = me.name; for (const f of ['h', 'a']) { if (!Number.isInteger(d[f]) || d[f] < 0 || d[f] > 20) throw new Bad('Scores go from 0 to 20.'); v[f] = d[f]; }
-    const m = FIX.find(f => f[0] === v.m)?.[1], s = m ? +new Date(m) : JSON.parse((await db.prepare("SELECT v FROM kv WHERE k = 'sched'").first()).v).find(f => f.id === v.m)?.t;
-    if (!s || s <= now) throw new Bad('Predictions for this match are closed.');
+    const m = matchOf(v.m, await kv(db), now);
+    if (!m?.open) throw new Bad('Predictions for this match are closed.');
+    Object.assign(v, { k: m.k, o: m.o, hm: m.h, c: m.c }); // kept so it can be scored after the fixture list moves on
     path = 'predictions/' + v.m + '_' + u; st = me.owner || usr.ok || env.BOARD_MODE === 'open' ? 1 : 0;
   }
   await db.prepare('INSERT INTO docs (path, col, u, t, data, st) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET t = excluded.t, data = excluded.data, st = excluded.st').bind(path, col, u, now, JSON.stringify(v), st).run();
@@ -117,7 +123,11 @@ async function admin(req, env, b) {
   const r = await db.prepare('SELECT u FROM docs WHERE path = ?').bind(path).first();
   if (!r) throw new Bad('That post has gone.', 404);
   if (b.do === 'ban' && (!r.u || r.u === 'owner')) throw new Bad('You can\'t ban the site owner.');
-  if (b.do === 'approve') await db.batch([
+  // Approving a prediction only clears the name for the leaderboard (ok = 2). Posts still need their own approval.
+  if (b.do === 'approve' && path.startsWith('predictions/')) await db.batch([
+    db.prepare('INSERT INTO users (u, ok) VALUES (?, 2) ON CONFLICT(u) DO UPDATE SET ok = CASE WHEN ok = 1 THEN 1 ELSE 2 END, ban = 0').bind(r.u),
+    db.prepare("UPDATE docs SET st = 1 WHERE col = 'predictions' AND u = ?").bind(r.u)]);
+  else if (b.do === 'approve') await db.batch([
     db.prepare('INSERT INTO users (u, ok) VALUES (?, 1) ON CONFLICT(u) DO UPDATE SET ok = 1, ban = 0').bind(r.u),
     db.prepare('UPDATE docs SET st = 1 WHERE path = ? OR (u = ? AND st = 0)').bind(path, r.u), db.prepare('DELETE FROM reports WHERE path = ?').bind(path)]);
   else if (b.do === 'ban') await db.batch([
@@ -177,6 +187,7 @@ async function account(req, env, b, what) {
 async function api(req, env, ctx, url) {
   await setup(env.DB);
   if (req.method === 'GET' && url.pathname === '/api/state') return state(req, env, ctx, url);
+  if (req.method === 'GET' && url.pathname === '/api/extra') return json(await extra(env.DB, await kv(env.DB), await who(req, env), Date.now()));
   if (req.method !== 'POST') throw new Bad('Not found.', 404);
   if (req.headers.get('origin') !== url.origin || !(req.headers.get('content-type') || '').startsWith('application/json')) throw new Bad('That request was blocked.', 403);
   const raw = await req.text(); if (raw.length > 40000) throw new Bad('That\'s too long.', 413);

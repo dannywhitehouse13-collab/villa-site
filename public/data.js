@@ -45,7 +45,7 @@ export const FIX = [['liv1','2026-12-30T20:15Z','Liverpool',1,'Premier League'],
 // Past matches, newest first. Villa's score, stats and `st` pairs come first. `links` must be from a site in embed.js.
 const AV = 'https://www.avfc.co.uk/news/2026/';
 export const MATCHES = [
-{ id: 'leeds-dec-26', date: '2026-12-26', o: 'Leeds United', h: 1, s: '2–0', r: 'w', c: 'Premier League', v: 'Villa Park', tactics: true,
+{ id: 'leeds-dec-26', date: '2026-12-26', o: 'Leeds United', h: 1, s: '2–0', r: 'w', c: 'Premier League', v: 'Villa Park', tactics: true, men: [1, 2, 4, 5, 22, 8, 6, 7, 10, 44, 11, 29, 19, 39, 13, 53],
   goals: [['16', 'Nicolas Jackson, set up by Johan Manzambi'], ['28', 'Ilia Gruev own goal']], st: [[59, 41], [20, 9], [6, 4], [5, 5]],
   links: [[AV + 'december/26/report-villa-v-leeds', 'Match report with pictures'], ['https://www.skysports.com/football/video/13627514/aston-villa-2-0-leeds-premier-league-highlights', 'Free highlights']] },
 { id: 'chelsea-dec-26', date: '2026-12-21', o: 'Chelsea', h: 0, s: '2–0', r: 'w', c: 'Premier League', v: 'Stamford Bridge',
