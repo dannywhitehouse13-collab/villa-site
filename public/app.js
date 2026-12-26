@@ -106,7 +106,7 @@ function draw(){
 $('find').oninput=draw;
 $('post').onsubmit=async e=>{e.preventDefault();const g=i=>$(i).value.trim();if(!g('title')||!g('body'))return;$('send').disabled=true;try{await db.doc('posts/'+uid()).set({title:g('title'),body:g('body'),cat:$('cat').value});for(const i of['title','body']){$(i).value='';$(i).dispatchEvent(new Event('input',{bubbles:true}))}$('msg').textContent=waiting?'Sent. It will show once the site owner approves it.':'Posted.'}catch{$('msg').textContent=fail}$('send').disabled=false};
 // predictions, league tables and votes. X is what the server last sent.
-let X=null,past=null;const day=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/London'}),NUM=Object.fromEntries(S.map(p=>[p.n,p]));
+let X=null,past=null,tryX=0;const day=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/London'}),NUM=Object.fromEntries(S.map(p=>[p.n,p]));
 const nextUp=F.filter(m=>+m.t>now()).slice(0,3),pf=nextUp.map(m=>{const H=m.h?'Villa':m.o,A=m.h?m.o:'Villa',f=el('form','pf'),i=n=>{const x=el('input');x.type='number';x.inputMode='numeric';x.min=0;x.max=20;x.required=true;x.setAttribute('aria-label',n+' goals');return x},a=i(H),b=i(A),g=el('div','pg'),s=el('button','','Save'),n=el('p','small'),l=el('p','small');n.setAttribute('role','status');
  g.append(el('b','',H),a,el('span','','–'),b,el('b','',A));f.append(el('p','small',fmt(m.t,{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+', '+m.c),g,s,n,l);$('pfs').append(f);const e={m,a,b,s,n,l,g,set:false};
  f.onsubmit=async v=>{v.preventDefault();if(+m.t<=now()){n.textContent='This match has kicked off.';return}s.disabled=true;try{await db.doc('predictions/'+m.id+'_'+me).set({m:m.id,h:+a.value,a:+b.value});n.textContent=waiting?'Saved. Your name joins the leaderboard once the site owner approves it.':'Saved.'}catch{n.textContent=fail}s.disabled=!write};return e});
@@ -120,7 +120,7 @@ function drawLB(){const l=X?.league||[],b=$('lb');$('lbn').textContent=X?.player
 let tsel='pl';const zone=(k,r)=>k==='cl'?(r.p<=8?'z1':r.p<=24?'z2':''):/relegation/i.test(r.z)?'z4':/champions/i.test(r.z)?'z1':/europa/i.test(r.z)?'z2':/conference/i.test(r.z)?'z3':'',KEY={pl:{z1:'Champions League',z2:'Europa League',z3:'Conference League',z4:'Relegation'},cl:{z1:'Straight to the last 16',z2:'Knockout play-offs'}};
 function tbl(k,rows){const t=el('table','lt'),h=el('tr');for(const[x,c,f]of[['','','Position'],['Team','tn'],['P','','Played'],['W','wd','Won'],['D','wd','Drawn'],['L','wd','Lost'],['GD','','Goal difference'],['Pts','','Points']]){const e=el('th',c,x);e.scope='col';if(f){e.title=f;e.setAttribute('aria-label',f)}h.append(e)}const b=el('tbody'),d=el('thead');d.append(h);for(const r of rows){const e=el('tr',r.v?'us':'');e.append(el('td',zone(k,r),r.p),el('td','tn',str(r.n)),el('td','',r.a[0]),...[1,2,3].map(i=>el('td','wd',r.a[i])),el('td','',r.gd>0?'+'+r.gd:String(r.gd).replace('-','−')),el('td','pt',r.pts));b.append(e)}t.append(d,b);return t}
 function drawT(){const T=X?.tables||{},q=T[tsel],b=$('tbox');for(const x of $('tabsel').children)x.setAttribute('aria-pressed',x.dataset.t===tsel);
- if(!q?.rows?.length)b.replaceChildren(el('p','sub',X?'The table hasn\'t come through yet. Check back in a few minutes.':'Loading the table…'));else{const used=new Set(q.rows.map(r=>zone(tsel,r))),k=el('p','small key');for(const[z,n]of Object.entries(KEY[tsel]))if(used.has(z))k.append(el('span',z,n));b.replaceChildren(tbl(tsel,q.rows),k,el('p','small','Updated '+fmt(new Date(q.t),{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'.'))}
+ if(!q?.rows?.length)b.replaceChildren(el('p','sub',X?'The table hasn\'t come through yet. It should appear here in a few minutes.':'Loading the table…'));else{const used=new Set(q.rows.map(r=>zone(tsel,r))),k=el('p','small key');for(const[z,n]of Object.entries(KEY[tsel]))if(used.has(z))k.append(el('span',z,n));b.replaceChildren(tbl(tsel,q.rows),k,el('p','small','Updated '+fmt(new Date(q.t),{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+'.'))}
  const p=T.pl?.rows,i=p?p.findIndex(r=>r.v):-1;$('hts').hidden=i<0;if(i>=0){const s=Math.max(0,Math.min(i-2,p.length-5));$('htab').replaceChildren(tbl('pl',p.slice(s,s+5)))}}
 for(const b of $('tabsel').children)b.onclick=()=>{tsel=b.dataset.t;drawT()};
 // player of the match
@@ -135,7 +135,7 @@ function potm(box,key,where){const q=X?.poll,open=q?.key===key;if(!key||(where==
  box.replaceChildren(...kids)}
 function drawV(){for(const b of document.querySelectorAll('.potm'))potm(b,b.dataset.where==='home'?X?.poll?.key:past&&(past.date||day(past.t)),b.dataset.where)}
 const drawX=()=>{drawLB();drawT();drawV()};
-async function loadX(){try{const r=await fetch('/api/extra');if(!r.ok)throw 0;X=await r.json()}catch{X??={}}for(const m of R){const k=X.recap?.[m.date||day(m.t)];if(k&&!m.goals){m.goals=k.goals;m.st=k.st||[];m.v||=k.v;if(past===m){past=null;openPast?.(m.id)}}}drawX()}
+async function loadX(){try{const r=await fetch('/api/extra');if(!r.ok)throw 0;X=await r.json()}catch{X??={}}for(const m of R){const k=X.recap?.[m.date||day(m.t)];if(k&&!m.goals){m.goals=k.goals;m.st=k.st||[];m.v||=k.v;if(past===m){past=null;openPast?.(m.id)}}}drawX();if(!X.tables?.pl||!X.tables.cl){clearTimeout(tryX);tryX=setTimeout(loadX,2e4)}}
 
 // live match
 let L=null,chat=[];
