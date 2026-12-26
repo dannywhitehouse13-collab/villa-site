@@ -30,7 +30,8 @@ const quota = async db => { const q = JSON.parse(await kv(db, 'quota') || '{}');
 
 export async function syncSchedule(env) {
   const { lim, left } = await quota(env.DB);
-  if (left < 5 || !await lock(env.DB, 'schedlock', lim > 1000 ? 36e5 : 6 * 36e5)) return;
+  const old = JSON.parse(await kv(env.DB, 'sched') || '[]');
+  if (left < 5 || !await lock(env.DB, 'schedlock', lim < 1000 ? 6 * 36e5 : old.length && !old[0].oi ? 12e4 : 36e5)) return;
   let list; const now = Date.now();
   try { list = await get(env, 'fixtures', { team: VILLA, season: season() }); }
   catch (e) { if (e.busy) await env.DB.prepare("UPDATE kv SET n = ? WHERE k = 'schedlock'").bind(now - (lim > 1000 ? 36e5 : 6 * 36e5) + 12e4).run(); throw e; } // try again in two minutes, not an hour
@@ -124,21 +125,21 @@ export function players(rows) {
     const hit = names.filter(([, n]) => n.includes(' ' + fold(short) + ' ')), first = fold(name).split(' ')[0], one = hit.length > 1 ? hit.filter(([, n]) => n.includes(' ' + first + ' ')) : hit;
     if (one.length !== 1) continue;
     const s = one[0][0].statistics.find(x => x.league.id === 39 && x.team.id === VILLA); if (!s) continue;
-    const m = s.games.minutes || 0; if (m < mins) continue; // behind what we already have
-    p[slug] = [s.games.appearences || 0, m, s.goals.total || 0, s.goals.assists || 0, s.games.rating ? Math.round(s.games.rating * 100) / 100 : null, s.tackles.total || 0, s.passes.total || 0];
+    const m = s.games.minutes || 0; if (m < mins - 30) continue; // well behind what we already have. A few minutes either way is just different rounding.
+    p[slug] = [s.games.appearences || 0, m, s.goals.total || 0, s.goals.assists || 0, s.tackles.total || 0, s.passes.total || 0];
   }
   const all = rows.reduce((a, r) => a + (r.statistics.find(x => x.league.id === 39 && x.team.id === VILLA)?.games.minutes || 0), 0);
   return { p, games: Math.round(all / 990) };
 }
 export async function syncStats(env) {
   const have = JSON.parse(await kv(env.DB, 'stats') || '{}'), now = Date.now();
-  if (have.t && now - have.t < 6 * 36e5) return;
+  if (have.ver === 2 && now - have.t < 6 * 36e5) return;
   let w = JSON.parse(await kv(env.DB, 'statw') || '{}'); if (!w.t || now - w.t > 36e5) w = { t: now, page: 1, rows: [] };
   if ((await quota(env.DB)).left < 50 || !await lock(env.DB, 'statw', 3e4)) return;
   const r = await get(env, 'players', { team: VILLA, league: 39, season: season(), page: w.page });
   w.rows.push(...r.map(x => ({ player: { name: x.player.name, firstname: x.player.firstname, lastname: x.player.lastname }, statistics: x.statistics.map(s => ({ league: { id: s.league.id }, team: { id: s.team.id }, games: s.games, goals: s.goals, tackles: s.tackles, passes: s.passes })) })));
   if (w.page < (r.pages || 1) && w.page < 8) { w.page++; await env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'statw'").bind(JSON.stringify(w)).run(); return; }
-  await env.DB.batch([env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'stats'").bind(JSON.stringify({ t: now, ...players(w.rows) })), env.DB.prepare("UPDATE kv SET v = '' WHERE k = 'statw'")]);
+  await env.DB.batch([env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'stats'").bind(JSON.stringify({ ver: 2, t: now, ...players(w.rows) })), env.DB.prepare("UPDATE kv SET v = '' WHERE k = 'statw'")]);
 }
 
 // For the match preview: who's missing, and the last meetings

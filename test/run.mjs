@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { d1, serve } from './local.mjs';
 import worker from '../src/worker.js';
-import { shape, WAITS } from '../src/feed.js';
+import { shape, players, WAITS } from '../src/feed.js';
 import { points, table, matchOf, poll, dayOf } from '../src/fans.js';
 const KEY = 'a-long-test-password', port = 8791, O = `http://localhost:${port}`, env = { DB: d1(), ADMIN_KEY: KEY, BOARD_MODE: 'approve' }, s = await serve(worker, env, port);
 const jar = () => { const c = {}; return async (path, body, h = {}) => { const r = await fetch(O + '/api/' + path, { method: body ? 'POST' : 'GET', headers: { cookie: Object.entries(c).map(x => x.join('=')).join('; '), ...(body ? { 'content-type': 'application/json', origin: O } : {}), ...h }, body: body && JSON.stringify(body) }); const k = r.headers.get('set-cookie'); if (k) { const [n, v] = k.split(';')[0].split('='); c[n] = v; } return { s: r.status, ...(await r.json()) }; }; };
@@ -75,6 +75,10 @@ refuse = 3; assert.match(await chk(), /Ready for live matches/, 'a refusal is tr
 assert.ok((await env2.DB.prepare("SELECT n FROM kv WHERE k = 'schedlock'").first()).n < Date.now() - 34e5, 'a refused schedule is retried soon'); refuse = 0; await chk();
 await real('http://localhost:8793/api/state'); await env2.last; const now1 = calls.length; for (let i = 0; i < 5; i++) { await real('http://localhost:8793/api/state'); await env2.last; }
 const st2 = await (await real('http://localhost:8793/api/state')).json(); assert.equal(st2.live.current.gv, 2); assert.equal(st2.fx.length, 1); assert.equal(calls.length, now1, 'many viewers share one request'); assert.ok(!JSON.stringify(st2).includes(env2.APISPORTS_KEY));
+// player stats, matched by name
+const ps = (name, first, last, minutes, goals, id = 39) => ({ player: { name, firstname: first, lastname: last }, statistics: [{ league: { id }, team: { id: 66 }, games: { appearences: 17, minutes }, goals: { total: goals, assists: null }, tackles: { total: 3 }, passes: { total: 9 } }] });
+const pq = players([ps('N. Jackson', 'Nicolas', 'Jackson', 1273, 10), ps('Pau Torres', 'Pau', 'Torres Pérez', 1027, 0), ps('L. Cissé', 'Modou Kéba', 'Cissé', 5, 0), ps('M. Cash', 'Matthew', 'Cash', 10, 0), ps('O. Watkins', 'Ollie', 'Watkins', 90, 0)]).p;
+assert.deepEqual(pq.jackson, [17, 1273, 10, 0, 3, 9]); assert.ok(pq.torres && pq.cisse, 'accents are fine'); assert.ok(!pq.cash, 'old numbers never replace newer ones'); assert.equal(Object.keys(pq).length, 3);
 // prediction league
 const hr = { h: 1, g: [2, 1], t: 1e12, o: 'Leeds', c: 'PL' }, aw = { ...hr, h: 0 };
 assert.deepEqual([points({ h: 2, a: 1 }, hr), points({ h: 1, a: 0 }, hr), points({ h: 1, a: 2 }, hr), points({ h: 1, a: 2 }, aw), points({ h: 1, a: 1 }, hr)], [3, 1, 0, 3, 0], 'scores are home first, whichever side Villa are');

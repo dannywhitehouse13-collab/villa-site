@@ -48,7 +48,9 @@ export function poll(kv, now) {
 
 let memo = { k: '' };
 export async function extra(db, kv, me, now) {
-  const res = results(kv), k = kv.rev.n + '|' + JSON.stringify(res), out = { tables: { pl: J(kv, 'tab39', null), cl: J(kv, 'tab2', null) }, recap: J(kv, 'recap', {}) };
+  const res = results(kv), k = kv.rev.n + '|' + JSON.stringify(res), out = { tables: { pl: J(kv, 'tab39', null), cl: J(kv, 'tab2', null) }, recap: J(kv, 'recap', {}), stats: J(kv, 'stats', null) };
+  const nx = J(kv, 'sched', []).find(f => f.s === 'NS' && f.t > now), news = J(kv, 'news', {}), past = J(kv, 'past', {});
+  if (nx) out.next = { t: nx.t, oi: nx.oi, h: nx.h, news: news.id === nx.id ? { t: news.t, l: news.l } : null, past: past.oi && past.oi === nx.oi ? past.l : null };
   if (memo.k !== k || memo.db !== db) {
     const [p, v] = await db.batch([
       db.prepare("SELECT d.u, d.data, COALESCE(a.name, 'Site owner') name FROM docs d LEFT JOIN accounts a ON a.u = d.u WHERE d.col = 'predictions' AND d.st = 1"),
