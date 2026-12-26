@@ -58,7 +58,7 @@ const F=FIX.map(([id,t,o,h,c])=>({id,t:new Date(t),o,h,c}));
 const dm=d=>d.toLocaleDateString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short'}),R=MATCHES.map(m=>({...m,t:+new Date(m.date+'T15:00Z')}));
 {const like=(a,b)=>{a=a.toLowerCase();b=b.toLowerCase();return a.includes(b)||b.includes(a)};
 for(const f of first?.fx||[]){const t=new Date(f.t);if(/^(FT|AET)/.test(f.s)){const d=t.toLocaleDateString('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short'});{const n=F.findIndex(x=>x.h===f.h&&(Math.abs(x.t-t)<864e5||(like(x.o,f.o)&&Math.abs(x.t-t)<12*864e5)));if(n>=0)F.splice(n,1)}if(!R.some(r=>dm(new Date(r.t))===d))R.push({id:f.id,o:f.o,h:f.h,s:f.g.join('–'),r:f.g[0]>f.g[1]?'w':f.g[0]<f.g[1]?'l':'d',c:f.c,t:f.t})}
- else{const m=F.find(x=>x.h===f.h&&(Math.abs(x.t-t)<864e5||(like(x.o,f.o)&&Math.abs(x.t-t)<12*864e5)));m?m.t=t:F.push({id:f.id,t,o:f.o,h:f.h,c:f.c})}}
+ else{const m=F.find(x=>x.h===f.h&&(Math.abs(x.t-t)<864e5||(like(x.o,f.o)&&Math.abs(x.t-t)<12*864e5)));/* the feed lists 15:00 until it catches up with TV moves, so a checked time on the same day wins */const std=t.toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'})==='15:00';m?(std&&Math.abs(m.t-t)<432e5||(m.t=t)):F.push({id:f.id,t,o:f.o,h:f.h,c:f.c})}}
 F.sort((a,b)=>a.t-b.t);R.sort((a,b)=>b.t-a.t)}
 const fmt=(d,o)=>d.toLocaleString('en-GB',{timeZone:'Europe/London',...o}),now=()=>Date.now(),ha=h=>h?'Home':'Away';
 const li=(a,b,c,d,k)=>{const l=el('li'),m=el('div');l.append(el('span','small',a));m.append(el('b','',b),el('span','small',c));l.append(m,el('strong',k,d));return l};
