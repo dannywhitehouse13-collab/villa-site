@@ -1,4 +1,5 @@
 // API-Sports (API-Football): fixtures, results and the live match. Only one viewer's request triggers a fetch at a time.
+import { SQUAD } from '../public/data.js';
 import { dayOf } from './fans.js';
 const BASE = 'https://v3.football.api-sports.io/', DAY = 864e5, VILLA = 66;
 const season = (d = new Date()) => d.getUTCFullYear() - (d.getUTCMonth() < 6 ? 1 : 0);
@@ -19,6 +20,7 @@ async function once(env, path, q = {}) {
   if (!r.ok || msg || b.response === undefined) { const x = new Error(String(msg || b.message || r.status).slice(0, 200)); x.season = /season/i.test(msg); x.busy = r.status === 429 || /too many requests/i.test(msg); throw x; }
   const lim = +r.headers.get('x-ratelimit-requests-limit'), left = r.headers.get('x-ratelimit-requests-remaining');
   if (lim) await env.DB.prepare("INSERT OR REPLACE INTO kv (k, v, n) VALUES ('quota', ?, ?)").bind(JSON.stringify({ lim, left: left === null ? lim : +left, day: new Date().toISOString().slice(0, 10) }), Date.now()).run();
+  if (Array.isArray(b.response)) b.response.pages = b.paging?.total;
   return b.response;
 }
 const kv = async (db, k) => (await db.prepare('SELECT v FROM kv WHERE k = ?').bind(k).first())?.v || '';
@@ -34,7 +36,7 @@ export async function syncSchedule(env) {
   catch (e) { if (e.busy) await env.DB.prepare("UPDATE kv SET n = ? WHERE k = 'schedlock'").bind(now - (lim > 1000 ? 36e5 : 6 * 36e5) + 12e4).run(); throw e; } // try again in two minutes, not an hour
   const all = list.map(f => {
     const st = f.fixture.status.short, h = f.teams.home.id === VILLA, g = h ? [f.goals.home, f.goals.away] : [f.goals.away, f.goals.home];
-    return { id: 'as' + f.fixture.id, t: f.fixture.timestamp * 1e3, o: (h ? f.teams.away : f.teams.home).name, h: h ? 1 : 0, c: String(f.league.name).replace(/^UEFA /, ''), s: st === 'PEN' ? 'FT' : st, g: [g[0] ?? 0, g[1] ?? 0] };
+    return { id: 'as' + f.fixture.id, t: f.fixture.timestamp * 1e3, o: (h ? f.teams.away : f.teams.home).name, oi: (h ? f.teams.away : f.teams.home).id, h: h ? 1 : 0, c: String(f.league.name).replace(/^UEFA /, ''), s: st === 'PEN' ? 'FT' : st, g: [g[0] ?? 0, g[1] ?? 0] };
   }), out = all.filter(f => f.t > now - 30 * DAY && f.t < now + 60 * DAY && !/^(TBD|PST|CANC|ABD|AWD|WO)$/.test(f.s)).sort((a, b) => a.t - b.t);
   const done = JSON.stringify(all.filter(f => /^(FT|AET)$/.test(f.s) && !/friendl/i.test(f.c)).sort((a, b) => a.t - b.t).map(({ s, ...f }) => f));
   await env.DB.batch([env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'sched'").bind(JSON.stringify(out)), env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'done'").bind(done)]);
@@ -101,17 +103,66 @@ export async function syncRecap(env) {
   rec[dayOf(m.t)] = { pl: s.pl, st: s.st.length ? st : null, goals: s.ev.filter(e => /^(Goal for|Penalty scored|Own goal)/.test(e.t)).map(e => [e.m, e.t]), v: f.fixture.venue?.name || '' };
   await env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'recap'").bind(JSON.stringify(Object.fromEntries(Object.entries(rec).sort().slice(-60)))).run();
 }
-const LEAGUES = { 39: 18e5, 2: 72e5 }; // Premier League every 30 minutes, Champions League every two hours
-export async function syncTable(env, id) {
-  const k = 'tab' + id, { lim, left } = await quota(env.DB), every = lim > 1000 ? LEAGUES[id] : DAY, now = Date.now();
-  if (left < 50 || !await lock(env.DB, k, every)) return;
-  let r; try { r = await get(env, 'standings', { league: id, season: season() }); }
-  catch (e) { if (e.busy) await env.DB.prepare('UPDATE kv SET n = ? WHERE k = ?').bind(now - every + 12e4, k).run(); throw e; }
-  const rows = (r[0]?.league?.standings?.[0] || []).map(x => ({ p: x.rank, n: x.team.name, ...(x.team.id === VILLA ? { v: 1 } : {}), a: [x.all.played, x.all.win, x.all.draw, x.all.lose], gd: x.goalsDiff, pts: x.points, z: String(x.description || '') }));
-  if (rows.length) await env.DB.prepare('UPDATE kv SET v = ? WHERE k = ?').bind(JSON.stringify({ t: now, rows }), k).run();
+// Runs fn at most once every `ms`, using row `k` as the timer. A refusal is tried again in two minutes.
+async function every(env, k, ms, fn) {
+  const { lim, left } = await quota(env.DB), gap = lim > 1000 ? ms : Math.max(ms, DAY), now = Date.now();
+  if (left < 50 || !await lock(env.DB, k, gap)) return;
+  try { const v = await fn(now); if (v) await env.DB.prepare('UPDATE kv SET v = ? WHERE k = ?').bind(JSON.stringify({ t: now, ...v }), k).run(); }
+  catch (e) { if (e.busy) await env.DB.prepare('UPDATE kv SET n = ? WHERE k = ?').bind(now - gap + 12e4, k).run(); throw e; }
 }
-// One failing part never stops the others
-export const syncAll = env => Promise.allSettled([syncSchedule(env).then(() => syncRecap(env)), syncLive(env), syncTable(env, 39), syncTable(env, 2)]).then(l => l.forEach(x => x.status === 'rejected' && console.error('feed', x.reason?.message)));
+export const syncTable = (env, id) => every(env, 'tab' + id, id === 39 ? 18e5 : 72e5, async () => {
+  const r = await get(env, 'standings', { league: id, season: season() });
+  const rows = (r[0]?.league?.standings?.[0] || []).map(x => ({ p: x.rank, n: x.team.name, id: x.team.id, ...(x.team.id === VILLA ? { v: 1 } : {}), a: [x.all.played, x.all.win, x.all.draw, x.all.lose], gd: x.goalsDiff, pts: x.points, f: String(x.form || ''), z: String(x.description || '') }));
+  return rows.length && { rows };
+});
+
+// Premier League player stats. They come in pages, so each run collects one and `statw` keeps what has arrived so far.
+const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' ').trim();
+export function players(rows) {
+  const p = {}, names = rows.map(r => [r, ' ' + fold([r.player.name, r.player.firstname, r.player.lastname].join(' ')) + ' ']);
+  for (const [slug, , name, short, , , , , , , mins] of SQUAD) {
+    const hit = names.filter(([, n]) => n.includes(' ' + fold(short) + ' ')), first = fold(name).split(' ')[0], one = hit.length > 1 ? hit.filter(([, n]) => n.includes(' ' + first + ' ')) : hit;
+    if (one.length !== 1) continue;
+    const s = one[0][0].statistics.find(x => x.league.id === 39 && x.team.id === VILLA); if (!s) continue;
+    const m = s.games.minutes || 0; if (m < mins) continue; // behind what we already have
+    p[slug] = [s.games.appearences || 0, m, s.goals.total || 0, s.goals.assists || 0, s.games.rating ? Math.round(s.games.rating * 100) / 100 : null, s.tackles.total || 0, s.passes.total || 0];
+  }
+  const all = rows.reduce((a, r) => a + (r.statistics.find(x => x.league.id === 39 && x.team.id === VILLA)?.games.minutes || 0), 0);
+  return { p, games: Math.round(all / 990) };
+}
+export async function syncStats(env) {
+  const have = JSON.parse(await kv(env.DB, 'stats') || '{}'), now = Date.now();
+  if (have.t && now - have.t < 6 * 36e5) return;
+  let w = JSON.parse(await kv(env.DB, 'statw') || '{}'); if (!w.t || now - w.t > 36e5) w = { t: now, page: 1, rows: [] };
+  if ((await quota(env.DB)).left < 50 || !await lock(env.DB, 'statw', 3e4)) return;
+  const r = await get(env, 'players', { team: VILLA, league: 39, season: season(), page: w.page });
+  w.rows.push(...r.map(x => ({ player: { name: x.player.name, firstname: x.player.firstname, lastname: x.player.lastname }, statistics: x.statistics.map(s => ({ league: { id: s.league.id }, team: { id: s.team.id }, games: s.games, goals: s.goals, tackles: s.tackles, passes: s.passes })) })));
+  if (w.page < (r.pages || 1) && w.page < 8) { w.page++; await env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'statw'").bind(JSON.stringify(w)).run(); return; }
+  await env.DB.batch([env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'stats'").bind(JSON.stringify({ t: now, ...players(w.rows) })), env.DB.prepare("UPDATE kv SET v = '' WHERE k = 'statw'")]);
+}
+
+// For the match preview: who's missing, and the last meetings
+const nextMatch = async env => JSON.parse(await kv(env.DB, 'sched') || '[]').find(f => f.s === 'NS' && f.t > Date.now());
+export async function syncNews(env) {
+  const m = await nextMatch(env); if (!m?.oi) return;
+  const old = JSON.parse(await kv(env.DB, 'news') || '{}'); if (old.id && old.id !== m.id) await env.DB.prepare("UPDATE kv SET n = 0 WHERE k = 'news'").run();
+  await every(env, 'news', 3 * 36e5, async () => {
+    const seen = new Set(), l = (await get(env, 'injuries', { fixture: m.id.slice(2) })).filter(x => !seen.has(x.player.id) && seen.add(x.player.id));
+    return { id: m.id, l: l.map(x => ({ v: x.team.id === VILLA ? 1 : 0, n: x.player.name, d: /question/i.test(x.player.type || '') ? 1 : 0, r: String(x.player.reason || '') })) };
+  });
+}
+export async function syncPast(env) {
+  const m = await nextMatch(env); if (!m?.oi) return;
+  const old = JSON.parse(await kv(env.DB, 'past') || '{}'); if (old.oi && old.oi !== m.oi) await env.DB.prepare("UPDATE kv SET n = 0 WHERE k = 'past'").run();
+  await every(env, 'past', DAY, async () => ({ oi: m.oi, l: (await get(env, 'fixtures/headtohead', { h2h: VILLA + '-' + m.oi, last: 12 })).filter(f => /^(FT|AET|PEN)$/.test(f.fixture.status.short) && !/friendl/i.test(f.league.name)).sort((a, b) => b.fixture.timestamp - a.fixture.timestamp).slice(0, 6).map(f => { const h = f.teams.home.id === VILLA; return { t: f.fixture.timestamp * 1e3, c: f.league.name, h: h ? 1 : 0, g: h ? [f.goals.home, f.goals.away] : [f.goals.away, f.goals.home] }; }) }));
+}
+// The live match always goes first. The rest take turns, stopping in time for Cloudflare's 30-second limit, and one failing never stops the others.
+export async function syncAll(env) {
+  const log = e => console.error('feed', e?.message), t = Date.now();
+  await Promise.all([syncLive(env).catch(log), (async () => {
+    for (const f of [syncSchedule, syncRecap, e => syncTable(e, 39), syncStats, syncNews, syncPast, e => syncTable(e, 2)]) { if (Date.now() - t > 12e3) return; await f(env).catch(log); }
+  })()]);
+}
 export async function check(env) {
   if (!env.APISPORTS_KEY) return 'No key is set yet. Add APISPORTS_KEY in Cloudflare as a secret.';
   const test = async (id, pre) => {

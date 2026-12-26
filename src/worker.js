@@ -26,7 +26,7 @@ const setup = db => ready ??= db.batch([
   'CREATE TABLE IF NOT EXISTS hits (k TEXT, t INTEGER)',
   'CREATE INDEX IF NOT EXISTS hits_k ON hits (k, t)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, n INTEGER DEFAULT 0)',
-  "INSERT OR IGNORE INTO kv (k, v, n) VALUES ('rev', '', 1), ('live', '{}', 0), ('ball', '', 0), ('sched', '[]', 0), ('livelock', '', 0), ('schedlock', '', 0), ('done', '[]', 0), ('recap', '{}', 0), ('recaplock', '', 0), ('tab39', '', 0), ('tab2', '', 0)"
+  "INSERT OR IGNORE INTO kv (k, v, n) VALUES ('rev', '', 1), ('live', '{}', 0), ('ball', '', 0), ('sched', '[]', 0), ('livelock', '', 0), ('schedlock', '', 0), ('done', '[]', 0), ('recap', '{}', 0), ('recaplock', '', 0), ('tab39', '', 0), ('tab2', '', 0), ('stats', '', 0), ('statw', '', 0), ('news', '', 0), ('past', '', 0)"
 ].map(s => db.prepare(s))).catch(e => { ready = null; throw e; });
 const bump = db => db.prepare("UPDATE kv SET n = n + 1 WHERE k = 'rev'").run();
 
