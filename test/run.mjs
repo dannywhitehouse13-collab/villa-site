@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { d1, serve } from './local.mjs';
+import worker from '../src/worker.js';
+import { shape } from '../src/feed.js';
+const KEY = 'a-long-test-password', port = 8791, O = `http://localhost:${port}`, env = { DB: d1(), ADMIN_KEY: KEY, BOARD_MODE: 'approve' }, s = await serve(worker, env, port);
+const jar = () => { const c = {}; return async (path, body, h = {}) => { const r = await fetch(O + '/api/' + path, { method: body ? 'POST' : 'GET', headers: { cookie: Object.entries(c).map(x => x.join('=')).join('; '), ...(body ? { 'content-type': 'application/json', origin: O } : {}), ...h }, body: body && JSON.stringify(body) }); const k = r.headers.get('set-cookie'); if (k) { const [n, v] = k.split(';')[0].split('='); c[n] = v; } return { s: r.status, ...(await r.json()) }; }; };
+const A = jar(), B = jar(), W = jar(), post = (id, t = 'Hi') => ({ op: 'set', path: 'posts/' + id, data: { title: t, body: 'Body', cat: 'Tactics', by: 'Al' } });
+let r = await A('write', post('p1')); assert.equal(r.s, 200); assert.equal(r.wait, true);
+assert.equal((await B('state')).docs.posts.length, 0, 'waiting posts are hidden from others');
+assert.equal((await A('state')).docs.posts.length, 1, 'but the author sees it');
+assert.equal((await A('write', post('p9'), { origin: 'https://evil.example' })).s, 403, 'other sites are blocked');
+assert.equal((await W('login', { key: 'wrong' })).s, 403); assert.equal((await W('login', { key: KEY })).s, 200);
+assert.equal((await A('admin', { do: 'approve', path: 'posts/p1' })).s, 403);
+assert.equal((await W('admin', { do: 'approve', path: 'posts/p1' })).s, 200);
+assert.equal((await B('state')).docs.posts.length, 1);
+assert.equal((await A('write', post('p2'))).wait, false, 'approved fans skip the queue');
+assert.equal((await B('write', { op: 'delete', path: 'posts/p1' })).s, 403); assert.equal((await A('write', post('p1', 'x'))).s, 409);
+assert.equal((await B('write', { op: 'set', path: 'ups/p1_x', data: { p: 'p1' } })).s, 200); assert.equal((await A('state')).docs.ups.length, 1);
+assert.equal((await B('write', { op: 'set', path: 'live/current', data: { gv: 9 } })).s, 403); assert.equal((await W('write', { op: 'set', path: 'live/current', data: { gv: 1 } })).s, 200);
+assert.equal((await B('write', { op: 'set', path: 'predictions/lee1_x', data: { m: 'nope', h: 1, a: 1, by: 'B' } })).s, 400);
+for (const ip of ['2', '3', '4']) await jar()('report', { path: 'posts/p1' }, { 'x-test-ip': ip });
+assert.ok(!(await B('state')).docs.posts.some(p => p.id === 'p1'), 'three reports hide a post');
+assert.equal((await W('admin', { do: 'ban', path: 'posts/p2' })).s, 200); assert.equal((await A('write', post('p3'))).s, 403);
+let last; for (let i = 0; i < 14; i++) last = await B('write', { op: 'set', path: 'chat/c' + i, data: { m: 'x', body: 'a', by: 'B' } }); assert.equal(last.s, 429, 'spam is slowed down');
+for (let i = 0; i < 7; i++) last = await jar()('login', { key: 'no' }, { 'x-test-ip': '9' }); assert.equal(last.s, 429, 'password guessing is slowed down');
+
+// live feed, using the field names from the Sportmonks docs
+const T = n => ({ type: { developer_name: n } }), stat = (n, v, o) => [{ ...T(n), participant_id: 15, data: { value: v } }, { ...T(n), participant_id: 8, data: { value: o } }];
+export const fx = (da, balls, half = 2) => ({ id: 7, starting_at_timestamp: 1, league: { name: 'Premier League' }, venue: { name: 'Villa Park' }, state: { state: half === 1 ? 'INPLAY_1ST_HALF' : 'INPLAY_2ND_HALF' }, participants: [{ id: 15, name: 'Aston Villa', meta: { location: 'home' } }, { id: 8, name: 'Liverpool', meta: { location: 'away' } }], scores: [{ description: 'CURRENT', participant_id: 15, score: { goals: 2 } }, { description: 'CURRENT', participant_id: 8, score: { goals: 1 } }], periods: [{ type_id: half, ticking: true, minutes: 70, seconds: 9, sort_order: half }], events: [{ ...T('SUBSTITUTION'), participant_id: 15, player_id: 2, related_player_id: 1, player_name: 'On', related_player_name: 'Off', minute: 60, sort_order: 1 }, { ...T('GOAL'), participant_id: 15, player_name: 'Nicolas Jackson', minute: 9, sort_order: 1 }], statistics: [...stat('BALL_POSSESSION', 55, 45), ...stat('DANGEROUS_ATTACKS', ...da)], lineups: [{ team_id: 15, type_id: 11, player_id: 1, jersey_number: 2, formation_field: '2:1' }, { team_id: 15, type_id: 11, player_id: 5, jersey_number: 22, formation_field: '2:2' }, { team_id: 15, type_id: 11, player_id: 9, jersey_number: 11, formation_field: '5:1' }, { team_id: 15, type_id: 12, player_id: 2, jersey_number: 29 }], formations: [{ participant_id: 15, formation: '4-2-3-1' }], ballcoordinates: balls.map(([id, x, y]) => ({ id, x: String(x), y: String(y) })) });
+let q = shape(fx([10, 5], [[1, .5, .5]]), null, 1000); assert.deepEqual([q.cur.gv, q.cur.go, q.cur.cs], [2, 1, 4209]); assert.equal(q.cur.ev[0].m, '9');
+assert.ok(q.cur.xn[29] && !q.cur.xn[2], 'substitutes take over the position'); assert.ok(q.cur.xn[29][0] > q.cur.xn[22][0], 'right-back is on the right');
+for (let i = 1; i < 5; i++) q = shape(fx([10 + i, 5], [[1, .5, .5], [i * 2, .1, .3]]), q.cur, 1000 + i * 6000);
+assert.equal(q.ball.known, true); assert.ok(q.ball.y < 20, 'Villa attack up the page'); assert.equal(q.ball.da, 'v');
+const h1 = shape(fx([14, 5], [[99, .9, .3]], 1), { ...q.cur, half: 1 }, 40000); assert.ok(h1.ball.y < 20, 'and ends swap between halves');
+console.log('All tests passed'); s.close();
