@@ -9,4 +9,4 @@ Unofficial Aston Villa fan site for a non-technical owner who mostly uses a phon
 - Run `npm test` before pushing. Pushing to the main branch puts it live.
 - Never commit keys or passwords.
 - Player apps, minutes, goals, assists, tackles and passes come from the feed. xG and rating in `SQUAD` cover the first 16 league matches. Don't put running totals in player bios.
-- API-Football's player ratings are wrong (averages of 2 and 5), so don't use them.
+- API-Football's player ratings are wrong (averages of 2 and 5) and so are its injury reasons, so don't show them. It misses some bans: add those to `OUT` in `public/data.js`.

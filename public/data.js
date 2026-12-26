@@ -43,6 +43,9 @@ export const FIX = [['liv1','2026-12-30T20:15Z','Liverpool',1,'Premier League'],
 ['sla','2027-01-27T20:00Z','Slavia Prague',0,'Champions League'],
 ['ips1','2027-01-30T15:00Z','Ipswich Town',1,'Premier League']];
 
+// Villa players known to be missing a match, when the feed doesn't say so: match date, player, why.
+export const OUT = [['2026-12-30', 'gomes', 'suspended'], ['2026-12-30', 'onana', 'knee ligament injury']];
+
 // Past matches, newest first. Villa's score, stats and `st` pairs come first. `links` must be from a site in embed.js.
 const AV = 'https://www.avfc.co.uk/news/2026/';
 export const MATCHES = [
