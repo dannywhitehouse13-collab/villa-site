@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { d1, serve } from './local.mjs';
 import worker from '../src/worker.js';
-import { shape } from '../src/feed.js';
+import { shape, WAITS } from '../src/feed.js';
 const KEY = 'a-long-test-password', port = 8791, O = `http://localhost:${port}`, env = { DB: d1(), ADMIN_KEY: KEY, BOARD_MODE: 'approve' }, s = await serve(worker, env, port);
 const jar = () => { const c = {}; return async (path, body, h = {}) => { const r = await fetch(O + '/api/' + path, { method: body ? 'POST' : 'GET', headers: { cookie: Object.entries(c).map(x => x.join('=')).join('; '), ...(body ? { 'content-type': 'application/json', origin: O } : {}), ...h }, body: body && JSON.stringify(body) }); const k = r.headers.get('set-cookie'); if (k) { const [n, v] = k.split(';')[0].split('='); c[n] = v; } return { s: r.status, ...(await r.json()) }; }; };
 const A = jar(), B = jar(), W = jar(), K = c => c.repeat(64), post = (id, t = 'Hi') => ({ op: 'set', path: 'posts/' + id, data: { title: t, body: 'Body', cat: 'Tactics', by: 'Someone else' } });
@@ -60,15 +60,18 @@ for (const flip of [false, true]) { const z = shape(fx({ flip }), null, 1e6).xn;
 q = shape(fx({ shots: 10 }), q, 1e6 + 3e4); assert.equal(q.cs, 4230, 'the clock keeps its seconds'); assert.equal(q.pr.v, 2);
 assert.equal(shape(fx({ status: { short: 'FT', elapsed: 90 } }), q, 2e6).status, 'ft'); assert.equal(shape({ ...fx({ status: { short: 'NS', elapsed: null } }), events: [], lineups: [], statistics: [] }, null, 1).status, 'pre');
 // the whole route, with their service faked
-const real = globalThis.fetch, calls = [], ko = Math.floor(Date.now() / 1e3) - 4200; let mode = 'free';
+const real = globalThis.fetch, calls = [], ko = Math.floor(Date.now() / 1e3) - 4200; let mode = 'free', refuse = 0; WAITS.fill(5);
 const env2 = { DB: d1(), ADMIN_KEY: KEY, APISPORTS_KEY: 'k'.repeat(32) }, s2 = await serve((await import('../src/worker.js?second')).default, env2, 8793); // a fresh copy, as the worker remembers its database
 globalThis.fetch = async (u, o) => { if (!String(u).startsWith('https://v3.football')) return real(u, o); u = new URL(u); calls.push(u.search); assert.equal(o.headers['x-apisports-key'], env2.APISPORTS_KEY); const h = { 'x-ratelimit-requests-limit': mode === 'free' ? '100' : '7500', 'x-ratelimit-requests-remaining': '90' };
+  if (refuse > 0) { refuse--; return new Response(JSON.stringify({ errors: { rateLimit: 'Too many requests. You have exceeded the limit of requests per minute of your subscription.' }, response: [] })); }
   if (mode === 'free' && u.searchParams.get('season') !== '2024' && !u.searchParams.has('id')) return new Response(JSON.stringify({ errors: { plan: 'Free plans do not have access to this season, try from 2022 to 2024.' }, response: [] }), { headers: h });
   const f = fx(u.searchParams.has('season') && mode === 'free' ? { status: { short: 'FT' } } : {}); f.fixture.timestamp = ko; return new Response(JSON.stringify({ errors: [], response: [f] }), { headers: h }); };
 await real('http://localhost:8793/api/state'); await env2.last;
 const lg = await real('http://localhost:8793/api/login', { method: 'POST', headers: { origin: 'http://localhost:8793', 'content-type': 'application/json' }, body: JSON.stringify({ key: KEY }) }), ck = lg.headers.get('set-cookie').split(';')[0];
 const chk = async () => (await (await real('http://localhost:8793/api/admin', { method: 'POST', headers: { origin: 'http://localhost:8793', 'content-type': 'application/json', cookie: ck }, body: '{"do":"check"}' })).json()).text;
 assert.match(await chk(), /doesn't include this season.*Test match: Villa 2–1 Liverpool/); mode = 'paid'; assert.match(await chk(), /Ready for live matches/);
+refuse = 3; assert.match(await chk(), /Ready for live matches/, 'a refusal is tried again'); refuse = 99; assert.match(await chk(), /too busy to answer/);
+assert.ok((await env2.DB.prepare("SELECT n FROM kv WHERE k = 'schedlock'").first()).n < Date.now() - 34e5, 'a refused schedule is retried soon'); refuse = 0; await chk();
 await real('http://localhost:8793/api/state'); await env2.last; const now1 = calls.length; for (let i = 0; i < 5; i++) { await real('http://localhost:8793/api/state'); await env2.last; }
 const st2 = await (await real('http://localhost:8793/api/state')).json(); assert.equal(st2.live.current.gv, 2); assert.equal(st2.fx.length, 1); assert.equal(calls.length, now1, 'many viewers share one request'); assert.ok(!JSON.stringify(st2).includes(env2.APISPORTS_KEY));
 console.log('All tests passed'); s.close(); s2.close();

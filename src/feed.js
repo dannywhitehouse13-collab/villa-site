@@ -1,11 +1,21 @@
 // API-Sports (API-Football): fixtures, results and the live match. Only one viewer's request triggers a fetch at a time.
 const BASE = 'https://v3.football.api-sports.io/', DAY = 864e5, VILLA = 66;
 const season = (d = new Date()) => d.getUTCFullYear() - (d.getUTCMonth() < 6 ? 1 : 0);
-async function get(env, path, q = {}) {
+// Cloudflare sends requests from addresses shared with other sites, and API-Sports sometimes refuses those with
+// "Too many requests" when this key has plenty left. Waiting a moment and asking again usually gets through.
+export const WAITS = [1500, 2500, 4000];
+const note = (env, col) => env.DB.prepare(`INSERT INTO kv (k, v, n) VALUES ('${col}', '', 1) ON CONFLICT(k) DO UPDATE SET n = n + 1`).run();
+async function get(env, path, q) {
+  for (let i = 0; ; i++) {
+    try { const x = await once(env, path, q); await note(env, 'feedok'); return x; }
+    catch (e) { if (!e.busy) throw e; await note(env, 'feedbusy'); if (i >= WAITS.length) throw e; await new Promise(r => setTimeout(r, WAITS[i])); }
+  }
+}
+async function once(env, path, q = {}) {
   const r = await fetch(BASE + path + '?' + new URLSearchParams(q), { headers: { 'x-apisports-key': env.APISPORTS_KEY } });
   const b = await r.json().catch(() => ({})), e = b.errors, msg = Array.isArray(e) ? e.join(' ') : e && typeof e === 'object' ? Object.values(e).join(' ') : '';
   // They answer 200 with an errors object when a key, plan or limit is the problem
-  if (!r.ok || msg || b.response === undefined) { const x = new Error(String(msg || b.message || r.status).slice(0, 200)); x.season = /season/i.test(msg); throw x; }
+  if (!r.ok || msg || b.response === undefined) { const x = new Error(String(msg || b.message || r.status).slice(0, 200)); x.season = /season/i.test(msg); x.busy = r.status === 429 || /too many requests/i.test(msg); throw x; }
   const lim = +r.headers.get('x-ratelimit-requests-limit'), left = r.headers.get('x-ratelimit-requests-remaining');
   if (lim) await env.DB.prepare("INSERT OR REPLACE INTO kv (k, v, n) VALUES ('quota', ?, ?)").bind(JSON.stringify({ lim, left: left === null ? lim : +left, day: new Date().toISOString().slice(0, 10) }), Date.now()).run();
   return b.response;
@@ -18,7 +28,9 @@ const quota = async db => { const q = JSON.parse(await kv(db, 'quota') || '{}');
 export async function syncSchedule(env) {
   const { lim, left } = await quota(env.DB);
   if (left < 5 || !await lock(env.DB, 'schedlock', lim > 1000 ? 36e5 : 6 * 36e5)) return;
-  const list = await get(env, 'fixtures', { team: VILLA, season: season() }), now = Date.now();
+  let list; const now = Date.now();
+  try { list = await get(env, 'fixtures', { team: VILLA, season: season() }); }
+  catch (e) { if (e.busy) await env.DB.prepare("UPDATE kv SET n = ? WHERE k = 'schedlock'").bind(now - (lim > 1000 ? 36e5 : 6 * 36e5) + 12e4).run(); throw e; } // try again in two minutes, not an hour
   const out = list.map(f => {
     const st = f.fixture.status.short, h = f.teams.home.id === VILLA, g = h ? [f.goals.home, f.goals.away] : [f.goals.away, f.goals.home];
     return { id: 'as' + f.fixture.id, t: f.fixture.timestamp * 1e3, o: (h ? f.teams.away : f.teams.home).name, h: h ? 1 : 0, c: String(f.league.name).replace(/^UEFA /, ''), s: st === 'PEN' ? 'FT' : st, g: [g[0] ?? 0, g[1] ?? 0] };
@@ -77,14 +89,14 @@ export async function syncLive(env) {
 }
 export async function check(env) {
   if (!env.APISPORTS_KEY) return 'No key is set yet. Add APISPORTS_KEY in Cloudflare as a secret.';
-  const test = async (q, pre) => {
-    const l = (await get(env, 'fixtures', { team: VILLA, ...q })).filter(f => f.fixture.status.short === 'FT').at(-1); if (!l) return pre + ' There was no finished match to test with.';
-    const s = shape((await get(env, 'fixtures', { id: l.fixture.id }))[0], null, Date.now());
+  const test = async (id, pre) => {
+    if (!id) return pre + ' There was no finished match to test with.';
+    const s = shape((await get(env, 'fixtures', { id }))[0], null, Date.now());
     return `${pre} Test match: Villa ${s.gv}–${s.go} ${s.opp}, with ${s.ev.length} events, ${s.st.length} stats and ${Object.keys(s.xn).length} Villa players placed on the pitch.`;
   };
   try {
     await env.DB.prepare("UPDATE kv SET n = 0 WHERE k = 'schedlock'").run();
-    try { await syncSchedule(env); return await test({ season: season() }, `Ready for live matches. ${JSON.parse(await kv(env.DB, 'sched') || '[]').length} Villa matches loaded.`); }
-    catch (e) { if (!e.season) throw e; return await test({ season: 2024 }, 'Your key works, but your plan doesn\'t include this season. You need a paid plan for live matches.'); }
-  } catch (e) { return 'API-Sports said no: ' + e.message; }
+    try { await syncSchedule(env); const l = JSON.parse(await kv(env.DB, 'sched') || '[]'); return await test(l.filter(f => f.s === 'FT').at(-1)?.id.slice(2), `Ready for live matches. ${l.length} Villa matches loaded.`); }
+    catch (e) { if (!e.season) throw e; return await test((await get(env, 'fixtures', { team: VILLA, season: 2024 })).filter(f => f.fixture.status.short === 'FT').at(-1)?.fixture.id, 'Your key works, but your plan doesn\'t include this season. You need a paid plan for live matches.'); }
+  } catch (e) { return e.busy ? 'API-Sports was too busy to answer after four tries. Your key and plan are fine. Wait a minute, then check again.' : 'API-Sports said no: ' + e.message; }
 }

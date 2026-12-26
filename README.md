@@ -32,4 +32,5 @@ Run the tests with `npm test` (Node 22.5 or later).
 - Never put a password or key in these files.
 - The site works without API-Sports. The owner can then update the score by hand on the Live page. The ball is always moved by hand.
 - The API-Sports code is tested with made-up data. Use **Check now** and watch one real match before relying on it.
+- API-Sports sometimes answers "Too many requests" because Cloudflare's addresses are shared with other sites. The site tries again up to three times. `feedok` and `feedbusy` in the `kv` table count answers and refusals. If refusals are common, send these requests through a server with its own fixed address.
 - Fixtures and results refresh hourly from API-Sports. Player stats, news and tactics are edited by hand.
