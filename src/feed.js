@@ -1,93 +1,90 @@
-// Sportmonks: fixtures, results and the live match. Only one viewer's request triggers a fetch at a time.
-const BASE = 'https://api.sportmonks.com/v3/football/', DAY = 864e5;
-const isVilla = p => /aston villa/i.test(p?.name || '') && !/women|u21|u18/i.test(p.name);
+// API-Sports (API-Football): fixtures, results and the live match. Only one viewer's request triggers a fetch at a time.
+const BASE = 'https://v3.football.api-sports.io/', DAY = 864e5, VILLA = 66;
+const season = (d = new Date()) => d.getUTCFullYear() - (d.getUTCMonth() < 6 ? 1 : 0);
 async function get(env, path, q = {}) {
-  const r = await fetch(BASE + path + '?' + new URLSearchParams(q), { headers: { Authorization: env.SPORTMONKS_TOKEN, accept: 'application/json' } });
-  const b = await r.json().catch(() => ({}));
-  if (!r.ok || b.data === undefined) throw new Error(`${r.status} ${String(b.message || 'no data').slice(0, 200)}`);
-  return b.data;
+  const r = await fetch(BASE + path + '?' + new URLSearchParams(q), { headers: { 'x-apisports-key': env.APISPORTS_KEY } });
+  const b = await r.json().catch(() => ({})), e = b.errors, msg = Array.isArray(e) ? e.join(' ') : e && typeof e === 'object' ? Object.values(e).join(' ') : '';
+  // They answer 200 with an errors object when a key, plan or limit is the problem
+  if (!r.ok || msg || b.response === undefined) { const x = new Error(String(msg || b.message || r.status).slice(0, 200)); x.season = /season/i.test(msg); throw x; }
+  const lim = +r.headers.get('x-ratelimit-requests-limit'), left = r.headers.get('x-ratelimit-requests-remaining');
+  if (lim) await env.DB.prepare("INSERT OR REPLACE INTO kv (k, v, n) VALUES ('quota', ?, ?)").bind(JSON.stringify({ lim, left: left === null ? lim : +left, day: new Date().toISOString().slice(0, 10) }), Date.now()).run();
+  return b.response;
 }
+const kv = async (db, k) => (await db.prepare('SELECT v FROM kv WHERE k = ?').bind(k).first())?.v || '';
 const lock = async (db, k, ms) => (await db.prepare('UPDATE kv SET n = ? WHERE k = ? AND n < ?').bind(Date.now(), k, Date.now() - ms).run()).meta.changes === 1;
-const goals = (f, id) => (f.scores || []).find(s => s.description === 'CURRENT' && s.participant_id === id)?.score?.goals ?? 0;
-async function teamId(env) {
-  const row = await env.DB.prepare("SELECT v FROM kv WHERE k = 'team'").first(); if (row) return row.v;
-  const t = (await get(env, 'teams/search/Aston%20Villa')).find(x => /^aston villa( fc)?$/i.test(x.name) && x.gender !== 'female');
-  if (!t) throw new Error('Aston Villa not found on this plan');
-  await env.DB.prepare("INSERT OR REPLACE INTO kv (k, v) VALUES ('team', ?)").bind(String(t.id)).run(); return String(t.id);
-}
+// Requests left today. Counts reset at midnight UTC.
+const quota = async db => { const q = JSON.parse(await kv(db, 'quota') || '{}'); return q.lim ? { lim: q.lim, left: q.day === new Date().toISOString().slice(0, 10) ? q.left : q.lim } : { lim: 100, left: 100 }; };
+
 export async function syncSchedule(env) {
-  if (!await lock(env.DB, 'schedlock', 36e5)) return;
-  const d = n => new Date(Date.now() + n * DAY).toISOString().slice(0, 10);
-  const list = await get(env, `fixtures/between/${d(-30)}/${d(60)}/${await teamId(env)}`, { include: 'participants;scores;league;state', per_page: 50 });
-  const out = list.map(f => { const v = f.participants.find(isVilla), o = f.participants.find(p => p !== v); return v && o && { id: 'sm' + f.id, t: f.starting_at_timestamp * 1e3, o: o.name, h: v.meta?.location === 'home' ? 1 : 0, c: f.league?.name || '', s: f.state?.state || '', g: [goals(f, v.id), goals(f, o.id)] }; }).filter(Boolean).sort((a, b) => a.t - b.t);
+  const { lim, left } = await quota(env.DB);
+  if (left < 5 || !await lock(env.DB, 'schedlock', lim > 1000 ? 36e5 : 6 * 36e5)) return;
+  const list = await get(env, 'fixtures', { team: VILLA, season: season() }), now = Date.now();
+  const out = list.map(f => {
+    const st = f.fixture.status.short, h = f.teams.home.id === VILLA, g = h ? [f.goals.home, f.goals.away] : [f.goals.away, f.goals.home];
+    return { id: 'as' + f.fixture.id, t: f.fixture.timestamp * 1e3, o: (h ? f.teams.away : f.teams.home).name, h: h ? 1 : 0, c: String(f.league.name).replace(/^UEFA /, ''), s: st === 'PEN' ? 'FT' : st, g: [g[0] ?? 0, g[1] ?? 0] };
+  }).filter(f => f.t > now - 30 * DAY && f.t < now + 60 * DAY && !/^(TBD|PST|CANC|ABD|AWD|WO)$/.test(f.s)).sort((a, b) => a.t - b.t);
   await env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'sched'").bind(JSON.stringify(out)).run();
 }
-const STATS = [['BALL_POSSESSION', 'Possession', 1], ['SHOTS_TOTAL', 'Shots'], ['SHOTS_ON_TARGET', 'On target'], ['DANGEROUS_ATTACKS', 'Dangerous attacks'], ['CORNERS', 'Corners'], ['FOULS', 'Fouls'], ['OFFSIDES', 'Offsides'], ['YELLOWCARDS', 'Yellow cards']];
-const INC = 'participants;scores;state;periods;events.type;statistics.type;lineups;formations;venue;league';
 
-// Turns a Sportmonks fixture into the shape the page draws. `old` is what was stored last time.
+const STATS = [['Ball Possession', 'Possession', 1], ['Total Shots', 'Shots'], ['Shots on Goal', 'On target'], ['expected_goals', 'Expected goals (xG)'], ['Corner Kicks', 'Corners'], ['Fouls', 'Fouls'], ['Offsides', 'Offsides'], ['Yellow Cards', 'Yellow cards'], ['Red Cards', 'Red cards']];
+const RIGHT = [2, 29], LEFT = [22, 13]; // Villa's full-backs, used to check which way round a line-up is listed
+
+// Turns their fixture into the shape the page draws. `old` is what was stored last time.
 export function shape(f, old, now) {
-  const v = f.participants.find(isVilla), o = f.participants.find(p => p !== v), home = v.meta?.location === 'home';
-  if (old?.id !== 'sm' + f.id) old = null;
-  const stat = (code, id) => { const s = (f.statistics || []).find(s => s.type?.developer_name === code && s.participant_id === id); return s ? +s.data?.value || 0 : null; };
-  const st = STATS.map(([c, l, p]) => ({ l, v: stat(c, v.id), o: stat(c, o.id), ...(p ? { p: true } : {}) })).filter(s => s.v !== null || s.o !== null).map(s => ({ ...s, v: s.v || 0, o: s.o || 0 }));
-  const code = f.state?.state || '', final = /^(FT|AET|FT_PEN|AWARDED|WO)$/.test(code), brk = /^(HT|BREAK|EXTRA_TIME_BREAK)$/.test(code), play = /^INPLAY|^PEN_BREAK/.test(code);
-  const per = (f.periods || []).find(p => p.ticking) || [...(f.periods || [])].sort((a, b) => b.sort_order - a.sort_order)[0], half = per?.type_id === 1 ? 1 : per ? 2 : 1;
-  const side = e => e.participant_id === v.id ? 'Villa' : o.name, off = new Set(), on = [];
-  const ev = [...(f.events || [])].sort((a, b) => a.minute - b.minute || (a.extra_minute || 0) - (b.extra_minute || 0) || a.sort_order - b.sort_order).map(e => {
-    const n = e.type?.developer_name || '', p = e.player_name || 'a player', q = e.related_player_name, res = e.result ? ' ' + e.result + '.' : '';
-    const t = n === 'GOAL' ? `Goal for ${side(e)}! ${p} scores${q ? ', set up by ' + q : ''}.${res}` : n === 'OWNGOAL' ? `Own goal by ${p}.${res}` : n === 'PENALTY' ? `Penalty scored by ${p} for ${side(e)}.${res}` : n === 'MISSED_PENALTY' ? `${p} misses a penalty for ${side(e)}.`
-      : n === 'SUBSTITUTION' ? `${p} replaces ${q || 'a team-mate'} for ${side(e)}.` : n === 'YELLOWCARD' ? `Yellow card for ${p} (${side(e)}).` : n === 'YELLOWREDCARD' ? `Second yellow, and ${p} (${side(e)}) is sent off.` : n === 'REDCARD' ? `Red card for ${p} (${side(e)}).` : /^VAR/.test(n) ? `VAR check${e.info ? ': ' + e.info : ''}.` : null;
-    if (e.participant_id === v.id) { if (n === 'SUBSTITUTION') { off.add(e.related_player_id); on.push([e.player_id, e.related_player_id]); } if (/REDCARD/.test(n) && !e.rescinded) off.add(e.player_id); }
-    return t && { m: e.minute + (e.extra_minute ? '+' + e.extra_minute : ''), t };
+  const home = f.teams.home.id === VILLA, V = home ? f.teams.home : f.teams.away, O = home ? f.teams.away : f.teams.home, id = 'as' + f.fixture.id;
+  if (old?.id !== id) old = null;
+  const S = t => (f.statistics || []).find(s => s.team.id === t)?.statistics || [], val = (t, k) => { const v = S(t).find(s => s.type === k)?.value; return v === null || v === undefined ? null : parseFloat(v); };
+  const st = STATS.map(([k, l, p]) => ({ l, v: val(V.id, k), o: val(O.id, k), ...(p ? { p: true } : {}) })).filter(s => s.v !== null || s.o !== null).map(s => ({ ...s, v: s.v || 0, o: s.o || 0 })).filter(s => s.l !== 'Red cards' || s.v || s.o);
+  const code = f.fixture.status.short, final = /^(FT|AET|PEN|AWD|WO)$/.test(code), brk = /^(HT|BT)$/.test(code), play = /^(1H|2H|ET|P|LIVE|INT|SUSP)$/.test(code), el = f.fixture.status.elapsed || 0, extra = f.fixture.status.extra || 0, half = code === '1H' ? 1 : 2;
+  const lu = t => (f.lineups || []).find(l => l.team.id === t) || {}, vl = lu(V.id), start = (vl.startXI || []).map(x => x.player), all = [...start, ...(vl.substitutes || []).map(x => x.player)], num = Object.fromEntries(all.map(p => [p.id, p.number]));
+  const at = {}, grid = start.filter(p => /^\d+:\d+$/.test(p.grid || '')).map(p => [p, ...p.grid.split(':').map(Number)]), rows = Math.max(1, ...grid.map(g => g[1]));
+  for (const [p, r, c] of grid) { const n = grid.filter(g => g[1] === r).length; at[p.id] = [Math.round((c - .5) / n * 100), r === 1 ? 91 : Math.round(76 - (r - 2) / Math.max(1, rows - 2) * 60)]; }
+  const x = ns => Object.keys(at).filter(i => ns.includes(num[i])).map(i => at[i][0]), rx = x(RIGHT)[0], lx = x(LEFT)[0];
+  if ((rx !== undefined && rx < 50) || (rx === undefined && lx !== undefined && lx > 50)) for (const i in at) at[i][0] = 100 - at[i][0];
+  const on = new Set(start.map(p => p.id)), him = new Set((lu(O.id).startXI || []).map(p => p.player.id)), side = e => e.team.id === V.id ? 'Villa' : O.name, name = p => p?.name || 'a player';
+  const ev = [...(f.events || [])].map((e, i) => [e, i]).sort((a, b) => a[0].time.elapsed - b[0].time.elapsed || (a[0].time.extra || 0) - (b[0].time.extra || 0) || a[1] - b[1]).map(([e]) => {
+    const d = e.detail || '', mine = e.team.id === V.id; let t = null;
+    if (e.type === 'Goal') t = d === 'Own Goal' ? `Own goal by ${name(e.player)}.` : d === 'Missed Penalty' ? `${name(e.player)} misses a penalty for ${side(e)}.` : `${d === 'Penalty' ? 'Penalty scored by ' + name(e.player) + ' for ' + side(e) : 'Goal for ' + side(e) + '! ' + name(e.player) + ' scores'}${e.assist?.name && d !== 'Penalty' ? ', set up by ' + e.assist.name : ''}.`;
+    else if (e.type === 'Card') { t = /yellow card/i.test(d) && !/second/i.test(d) ? `Yellow card for ${name(e.player)} (${side(e)}).` : `${/second/i.test(d) ? 'Second yellow, and ' : ''}${name(e.player)} (${side(e)}) is sent off.`; if (mine && !/^yellow/i.test(d)) { on.delete(e.player.id); delete at[e.player.id]; } }
+    else if (/^subst/i.test(e.type)) { // whoever is already on the pitch is the one going off
+      const p = mine ? on : him, out = p.has(e.assist?.id) && !p.has(e.player?.id) ? e.assist : e.player, inn = out === e.player ? e.assist : e.player;
+      p.delete(out?.id); p.add(inn?.id); if (mine && at[out?.id]) { at[inn?.id] = at[out.id]; delete at[out.id]; }
+      t = `${name(inn)} replaces ${name(out)} for ${side(e)}.`; }
+    else if (/^var$/i.test(e.type)) t = `VAR: ${d}${e.player?.name ? ' (' + e.player.name + ')' : ''}.`;
+    return t && { m: e.time.elapsed + (e.time.extra ? '+' + e.time.extra : ''), t };
   }).filter(Boolean);
-  // Where Villa's players line up: rows run from the goalkeeper, columns from the right
-  const start = (f.lineups || []).filter(p => p.team_id === v.id && p.type_id === 11 && p.formation_field), rows = Math.max(1, ...start.map(p => +p.formation_field.split(':')[0])), at = {};
-  for (const p of start) { const [r, c] = p.formation_field.split(':').map(Number), n = start.filter(q => +q.formation_field.split(':')[0] === r).length; at[p.player_id] = [Math.round(100 - (c - .5) / n * 100), r === 1 ? 91 : Math.round(76 - (r - 2) / Math.max(1, rows - 2) * 60)]; }
-  for (const [a, b] of on) if (at[b]) at[a] = at[b];
-  const num = Object.fromEntries((f.lineups || []).filter(p => p.team_id === v.id).map(p => [p.player_id, p.jersey_number])), xn = {};
-  for (const [id, xy] of Object.entries(at)) if (!off.has(+id) && num[id]) xn[num[id]] = xy;
-  // Pressure: change in dangerous attacks over roughly the last five minutes
-  const da = [stat('DANGEROUS_ATTACKS', v.id), stat('DANGEROUS_ATTACKS', o.id)], hist = [...(old?.hist || []).filter(h => now - h[0] < 36e4)];
-  if (da[0] !== null && play) hist.push([now, da[0] || 0, da[1] || 0]);
-  const pr = hist.length > 1 ? { v: hist.at(-1)[1] - hist[0][1], o: hist.at(-1)[2] - hist[0][2] } : { v: 0, o: 0 };
-  const mins = hist.length > 1 ? Math.max(1, Math.round((now - hist[0][0]) / 6e4)) : 0; pr.t = mins ? `Dangerous attacks in the last ${mins} min: Villa ${pr.v}, ${o.name} ${pr.o}.` : 'Builds up as the match goes on.';
-  const fm = id => (f.formations || []).find(x => x.participant_id === id)?.formation, ox = (f.lineups || []).filter(p => p.team_id === o.id && p.type_id === 11).sort((a, b) => a.formation_position - b.formation_position).map(p => p.player_name).join(', ');
-  const cur = { id: 'sm' + f.id, feed: true, opp: o.name, home, status: final ? 'ft' : brk ? 'ht' : play ? 'live' : 'pre', ko: f.starting_at_timestamp * 1e3, min: String(per?.minutes ?? 0), cs: (per?.minutes || 0) * 60 + (per?.seconds || 0), ca: now, half, gv: goals(f, v.id), go: goals(f, o.id), t: now, info: [f.league?.name, f.venue?.name].filter(Boolean).join(', ') + '.', form: (fm(v.id) ? `Villa started ${fm(v.id)}. ` : '') + 'Substitutes are shown in the position they took over.', ox: (fm(o.id) ? fm(o.id) + ': ' : '') + (ox ? ox + '.' : 'Not out yet.'), xn, ev, st, hist, pr, flip: old?.flip ?? false, vote: old?.vote || 0, sure: old?.sure || false, lastBall: old?.lastBall || 0 };
-  // The ball feed doesn't say who has it or which way teams kick, so work out ends from which side's
-  // dangerous attacks go up while the ball is deep in one end. The owner can correct it.
-  const bc = [...(f.ballcoordinates || [])].sort((a, b) => a.id - b.id), fresh = bc.filter(b => b.id > cur.lastBall), last = bc.at(-1); let ball = null;
-  if (last && play) {
-    const h0 = (old?.hist || []).at(-1), dv = h0 ? da[0] - h0[1] : 0, dO = h0 ? da[1] - h0[2] : 0;
-    if (!cur.sure && fresh.length && (dv > 0) !== (dO > 0)) { const xs = fresh.map(b => +b.x), far = xs.reduce((a, b) => Math.abs(b - .5) > Math.abs(a - .5) ? b : a, .5); if (Math.abs(far - .5) > .22) { const up = (far > .5) === (dv > 0), first = half === 1 ? up : !up; cur.vote += first ? 1 : -1; cur.flip = cur.vote < 0; } }
-    const known = cur.sure || Math.abs(cur.vote) >= 3, up = cur.flip === (half === 2); // up: Villa attack towards x = 1
-    const pt = b => up ? [Math.round(+b.y * 100), Math.round((1 - +b.x) * 100)] : [Math.round((1 - +b.y) * 100), Math.round(+b.x * 100)];
-    ball = { m: cur.id, feed: true, known, id: last.id, tr: bc.slice(-6).map(pt), x: pt(last)[0], y: pt(last)[1], da: dv > 0 && !(dO > 0) ? 'v' : dO > 0 && !(dv > 0) ? 'o' : '', t: last.id === cur.lastBall ? (old?.ballT || now) : now };
-    cur.lastBall = last.id; cur.ballT = ball.t;
-  }
-  return { cur, ball };
+  const xn = {}; for (const i in at) if (num[i]) xn[num[i]] = at[i];
+  // Pressure: shots, shots on target and corners over about the last ten minutes
+  const press = t => ['Total Shots', 'Shots on Goal', 'Corner Kicks'].map(k => val(t, k) || 0), hist = (old?.hist || []).filter(h => now - h[0] < 63e4); if (play && S(V.id).length) hist.push([now, press(V.id), press(O.id)]);
+  const pr = { v: 0, o: 0, t: 'Builds up as the match goes on.' };
+  if (final) { const a = press(V.id), b = press(O.id); Object.assign(pr, { v: a[0], o: b[0], t: `Total shots over the match: Villa ${a[0]}, ${O.name} ${b[0]}.` }); }
+  else if (hist.length > 1) { const a = hist[0], b = hist.at(-1), d = i => b[i].map((n, j) => Math.max(0, n - a[i][j])), v = d(1), o = d(2), say = q => `${q[0]} ${q[0] === 1 ? 'shot' : 'shots'} and ${q[2]} ${q[2] === 1 ? 'corner' : 'corners'}`; Object.assign(pr, { v: v[0] + v[1] + v[2], o: o[0] + o[1] + o[2], t: `Last ${Math.max(1, Math.round((b[0] - a[0]) / 6e4))} min: Villa ${say(v)}, ${O.name} ${say(o)}.` }); }
+  // They give whole minutes only, so keep our own seconds going while they agree with the minute
+  const run = old?.ca && old.status === 'live' ? old.cs + (now - old.ca) / 1e3 : -1, mins = el + extra, cs = play && old?.half === half && run >= mins * 60 - 60 && run < mins * 60 + 90 ? run : mins * 60;
+  const form = l => l.formation ? l.formation : '';
+  return { id, feed: true, opp: O.name, home, status: final ? 'ft' : brk ? 'ht' : play ? 'live' : 'pre', ko: f.fixture.timestamp * 1e3, min: String(el), cs: Math.round(cs), ca: now, half, gv: (home ? f.goals.home : f.goals.away) ?? 0, go: (home ? f.goals.away : f.goals.home) ?? 0, t: now,
+    info: [f.league?.name, f.fixture.venue?.name].filter(Boolean).join(', ') + '.' + (f.fixture.referee ? ' Referee: ' + f.fixture.referee.split(',')[0] + '.' : ''), form: (form(vl) ? `Villa started ${form(vl)}. ` : '') + 'Substitutes are shown in the position they took over.', ox: (form(lu(O.id)) ? form(lu(O.id)) + ': ' : '') + ((lu(O.id).startXI || []).map(p => p.player.name).join(', ') || 'Not out yet') + '.', xn, ev, st, hist, pr };
 }
-const fixture = async (env, id) => {
-  try { return [await get(env, 'fixtures/' + id, { include: INC + ';ballCoordinates' }), true]; }
-  catch (e) { if (!/^40[03]|^422/.test(e.message)) throw e; return [await get(env, 'fixtures/' + id, { include: INC }), false]; }
-};
 export async function syncLive(env) {
-  const now = Date.now(), sch = JSON.parse((await env.DB.prepare("SELECT v FROM kv WHERE k = 'sched'").first()).v), m = sch.find(f => now > f.t - 45 * 6e4 && now < f.t + 180 * 6e4);
+  const now = Date.now(), sch = JSON.parse(await kv(env.DB, 'sched') || '[]'), m = sch.find(f => now > f.t - 45 * 6e4 && now < f.t + 180 * 6e4);
   if (!m) return;
-  const old = JSON.parse((await env.DB.prepare("SELECT v FROM kv WHERE k = 'live'").first()).v), mine = old.id === m.id;
-  if (mine && old.status === 'ft' && now - old.t > 6e5) return;
-  if (!await lock(env.DB, 'livelock', mine && (old.status === 'live') ? 6000 : 45000)) return;
-  const { cur, ball } = shape((await fixture(env, m.id.slice(2)))[0], mine ? old : null, now);
-  await env.DB.batch([env.DB.prepare("UPDATE kv SET v = ?, n = n + 1 WHERE k = 'live'").bind(JSON.stringify(cur)), ...(ball ? [env.DB.prepare("UPDATE kv SET v = ?, n = n + 1 WHERE k = 'ball'").bind(JSON.stringify(ball))] : [])]);
+  const old = JSON.parse(await kv(env.DB, 'live') || '{}'), mine = old.id === m.id, { lim, left } = await quota(env.DB);
+  if (left < 3 || (mine && old.status === 'ft' && now - old.ca > 6e5)) return;
+  // Every 15 seconds on a paid plan, or slowly enough to last a match on 100 a day
+  if (!await lock(env.DB, 'livelock', mine && old.status === 'live' ? (lim > 1000 ? 15e3 : 1e5) : lim > 1000 ? 6e4 : 3e5)) return;
+  const f = (await get(env, 'fixtures', { id: m.id.slice(2) }))[0]; if (!f) return;
+  await env.DB.prepare("UPDATE kv SET v = ?, n = n + 1 WHERE k = 'live'").bind(JSON.stringify(shape(f, mine ? old : null, now))).run();
 }
 export async function check(env) {
-  if (!env.SPORTMONKS_TOKEN) return 'No Sportmonks key is set yet. Add SPORTMONKS_TOKEN in Cloudflare.';
+  if (!env.APISPORTS_KEY) return 'No key is set yet. Add APISPORTS_KEY in Cloudflare as a secret.';
+  const test = async (q, pre) => {
+    const l = (await get(env, 'fixtures', { team: VILLA, ...q })).filter(f => f.fixture.status.short === 'FT').at(-1); if (!l) return pre + ' There was no finished match to test with.';
+    const s = shape((await get(env, 'fixtures', { id: l.fixture.id }))[0], null, Date.now());
+    return `${pre} Test match: Villa ${s.gv}–${s.go} ${s.opp}, with ${s.ev.length} events, ${s.st.length} stats and ${Object.keys(s.xn).length} Villa players placed on the pitch.`;
+  };
   try {
-    await env.DB.prepare("UPDATE kv SET n = 0 WHERE k = 'schedlock'").run(); await syncSchedule(env);
-    const s = JSON.parse((await env.DB.prepare("SELECT v FROM kv WHERE k = 'sched'").first()).v), done = s.filter(f => /^FT/.test(f.s)).at(-1);
-    if (!s.length) return 'The key works, but no Villa matches came back. Check that the Premier League is one of your chosen leagues.';
-    if (!done) return `The key works and found ${s.length} Villa matches. There's no finished match to test the ball with yet.`;
-    const [f, ok] = await fixture(env, done.id.slice(2));
-    return `The key works and found ${s.length} Villa matches. Ball position: ${!ok ? 'not included in your plan.' : f.ballcoordinates?.length ? 'yes, ' + f.ballcoordinates.length + ' positions for the match against ' + done.o + '.' : 'allowed, but there was none for the match against ' + done.o + '.'}`;
-  } catch (e) { return 'Sportmonks said no: ' + e.message; }
+    await env.DB.prepare("UPDATE kv SET n = 0 WHERE k = 'schedlock'").run();
+    try { await syncSchedule(env); return await test({ season: season() }, `Ready for live matches. ${JSON.parse(await kv(env.DB, 'sched') || '[]').length} Villa matches loaded.`); }
+    catch (e) { if (!e.season) throw e; return await test({ season: 2024 }, 'Your key works, but your plan doesn\'t include this season. You need a paid plan for live matches.'); }
+  } catch (e) { return 'API-Sports said no: ' + e.message; }
 }

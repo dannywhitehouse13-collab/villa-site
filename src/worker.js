@@ -1,5 +1,5 @@
 // Claret and Blue Corner: API for the board, chat, predictions and the live match.
-// Secrets (set in Cloudflare, never in this repo): ADMIN_KEY, SPORTMONKS_TOKEN (optional).
+// Secrets (set in Cloudflare, never in this repo): ADMIN_KEY, APISPORTS_KEY (optional).
 import { FIX } from '../public/data.js';
 import { link } from '../public/embed.js';
 import { syncSchedule, syncLive } from './feed.js';
@@ -47,7 +47,7 @@ const kv = async db => Object.fromEntries((await db.prepare('SELECT k, v, n FROM
 
 async function state(req, env, ctx, url) {
   const me = await who(req, env), k = await kv(env.DB), out = { me: { id: me.u, name: me.name, acc: me.acc, owner: me.owner }, rev: k.rev.n, lr: k.live.n + k.ball.n };
-  if (env.SPORTMONKS_TOKEN) ctx.waitUntil(Promise.all([syncSchedule(env), syncLive(env)]).catch(e => console.error('feed', e.message)));
+  if (env.APISPORTS_KEY) ctx.waitUntil(Promise.all([syncSchedule(env), syncLive(env)]).catch(e => console.error('feed', e.message)));
   out.live = { current: k.live.v === '{}' ? null : JSON.parse(k.live.v), ball: k.ball.v ? JSON.parse(k.ball.v) : null };
   out.fx = JSON.parse(k.sched.v);
   if (url.searchParams.get('r') === String(k.rev.n)) return json(out);
@@ -114,7 +114,6 @@ async function admin(req, env, b) {
   if (!(await who(req, env)).owner) throw new Bad('Sign in as the owner first.', 403);
   const db = env.DB, path = String(b.path || '');
   if (b.do === 'check') { const { check } = await import('./feed.js'); return json({ ok: true, text: await check(env) }); }
-  if (b.do === 'ends') { const v = JSON.parse((await db.prepare("SELECT v FROM kv WHERE k = 'live'").first()).v); v.flip = !v.flip; v.sure = true; await db.prepare("UPDATE kv SET v = ?, n = n + 1 WHERE k = 'live'").bind(JSON.stringify(v)).run(); return json({ ok: true }); }
   const r = await db.prepare('SELECT u FROM docs WHERE path = ?').bind(path).first();
   if (!r) throw new Bad('That post has gone.', 404);
   if (b.do === 'ban' && (!r.u || r.u === 'owner')) throw new Bad('You can\'t ban the site owner.');
