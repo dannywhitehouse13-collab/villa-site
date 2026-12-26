@@ -42,12 +42,31 @@ export const FIX = [['liv1','2026-12-30T20:15Z','Liverpool',1,'Premier League'],
 ['sla','2027-01-27T20:00Z','Slavia Prague',0,'Champions League'],
 ['ips1','2027-01-30T15:00Z','Ipswich Town',1,'Premier League']];
 
-// date, opponent, home (1) or away (0), Villa score first, w/d/l, competition
-export const RESULTS = [['26 Dec','Leeds United',1,'2–0','w','Premier League'],
-['21 Dec','Chelsea',0,'2–0','w','Premier League'],
-['13 Dec','Coventry City',0,'6–0','w','Premier League'],
-['8 Dec','Paris Saint-Germain',1,'1–1','d','Champions League'],
-['5 Dec','Crystal Palace',1,'3–3','d','Premier League'],
-['2 Dec','Everton',1,'2–1','w','Premier League'],
-['28 Nov','Ipswich Town',0,'2–2','d','Premier League'],
-['24 Nov','Galatasaray',0,'0–1','l','Champions League']];
+// Past matches, newest first. Villa's score, stats and `st` pairs come first. `links` must be from a site in embed.js.
+const AV = 'https://www.avfc.co.uk/news/2026/';
+export const MATCHES = [
+{ id: 'leeds-dec-26', date: '2026-12-26', o: 'Leeds United', h: 1, s: '2–0', r: 'w', c: 'Premier League', v: 'Villa Park', tactics: true,
+  goals: [['16', 'Nicolas Jackson, set up by Johan Manzambi'], ['28', 'Ilia Gruev own goal']], st: [[59, 41], [20, 9], [6, 4], [5, 5]],
+  links: [[AV + 'december/26/report-villa-v-leeds', 'Match report with pictures'], ['https://www.skysports.com/football/video/13627514/aston-villa-2-0-leeds-premier-league-highlights', 'Free highlights']] },
+{ id: 'chelsea-dec-26', date: '2026-12-21', o: 'Chelsea', h: 0, s: '2–0', r: 'w', c: 'Premier League', v: 'Stamford Bridge',
+  goals: [['9', 'Alysson, set up by Johan Manzambi'], ['37', 'Alysson, set up by Johan Manzambi']], st: [[33, 67], [7, 15], [3, 4], [0, 8]],
+  links: [[AV + 'december/23/gallery-villa-success-at-stamford-bridge/', 'Villa success at Stamford Bridge: gallery'], ['https://www.youtube.com/watch?v=Bok8A8zRau0', 'Highlights']] },
+{ id: 'coventry-dec-26', date: '2026-12-13', o: 'Coventry City', h: 0, s: '6–0', r: 'w', c: 'Premier League', v: 'Coventry Building Society Arena',
+  goals: [['13', 'Nicolas Jackson, set up by John McGinn'], ['18', 'Johan Manzambi, set up by João Gomes'], ['49', 'Nicolas Jackson, set up by Johan Manzambi'], ['78', 'Alysson'], ['80', 'Alysson'], ['89', 'Nicolas Jackson, set up by Emiliano Buendía']], st: [[45, 55], [16, 13], [8, 0], [6, 4]],
+  links: [[AV + 'december/14/gallery-villa-hit-sky-blues-for-six/', 'Villa hit Sky Blues for six: gallery'], ['https://www.youtube.com/watch?v=TwVZKb6l3XU', 'Highlights']] },
+{ id: 'psg-dec-26', date: '2026-12-08', o: 'Paris Saint-Germain', h: 1, s: '1–1', r: 'd', c: 'Champions League', v: 'Villa Park',
+  goals: [['35', 'Leon Goretzka, set up by Johan Manzambi'], ['89', 'Willian Pacho (Paris Saint-Germain)']], st: [[39, 61], [17, 11], [8, 1], [6, 5]],
+  links: [[AV + 'december/09/gallery-A-point-apiece-against-PSG/', 'A point apiece against PSG: gallery'], [AV + 'december/07/prematch-we-meet-again/', 'The Villa Park display']] },
+{ id: 'palace-dec-26', date: '2026-12-05', o: 'Crystal Palace', h: 1, s: '3–3', r: 'd', c: 'Premier League', v: 'Villa Park',
+  goals: [['13', 'Jean-Philippe Mateta (Crystal Palace)'], ['35', 'Yeremy Pino (Crystal Palace)'], ['42', 'Jean-Philippe Mateta (Crystal Palace)'], ['79', 'Alysson, set up by Taylor Harwood-Bellis'], ['84', 'Brian Madjo, set up by Ibrahim Mbaye'], ['90+6', 'Ibrahim Mbaye']], st: [[66, 34], [22, 4], [8, 3], [12, 0]],
+  links: [[AV + 'december/06/postmatch-gallery-spoils-shared-in-villa-park-thriller/', 'Spoils shared in Villa Park thriller: gallery']] },
+{ id: 'everton-dec-26', date: '2026-12-02', o: 'Everton', h: 1, s: '2–1', r: 'w', c: 'Premier League', v: 'Villa Park',
+  goals: [['7', "Jake O'Brien (Everton)"], ['60', 'João Gomes'], ['75', 'Brian Madjo, set up by Emiliano Buendía']], st: [[59, 41], [11, 11], [3, 3], [9, 6]],
+  links: [[AV + 'december/03/postmatch-gallery-back-to-winning-ways-at-vp/', 'Back to winning ways at VP: gallery']] },
+{ id: 'ipswich-nov-26', date: '2026-11-28', o: 'Ipswich Town', h: 0, s: '2–2', r: 'd', c: 'Premier League', v: 'Portman Road',
+  goals: [['16', 'Alysson, set up by Johan Manzambi'], ['18', 'Emersonn (Ipswich Town)'], ['27', 'João Gomes, set up by Pau Torres'], ['56', 'Leif Davis (Ipswich Town)']], st: [[67, 33], [15, 11], [8, 5], [7, 4]],
+  links: [[AV + 'november/29/gallery-a-point-apiece-at-portman-road/', 'A point apiece at Portman Road: gallery']] },
+{ id: 'galatasaray-nov-26', date: '2026-11-24', o: 'Galatasaray', h: 0, s: '0–1', r: 'l', c: 'Champions League', v: 'Rams Park, Istanbul',
+  goals: [['77', 'Deniz Gül (Galatasaray)']], st: [[54, 46], [3, 9], [0, 2], [1, 5]],
+  links: [[AV + 'november/25/gallery-champions-league-action-in-istanbul/', 'Champions League action in Istanbul: gallery']] }
+];

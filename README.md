@@ -17,10 +17,11 @@ Every change pushed to the main branch goes live by itself.
 
 | File | What it's for |
 |---|---|
-| `public/data.js` | Squad and stats, fixtures, results |
+| `public/data.js` | Squad and stats, fixtures, past matches and their picture links |
+| `public/embed.js` | Which sites people can share links from |
 | `public/index.html` | Page layout, news, styles, tactics text |
 | `public/app.js` | How the pages work, tactics phases (`PH`) |
-| `src/worker.js` | Board, chat, predictions, owner tools |
+| `src/worker.js` | Accounts, board, chat, pictures, predictions, owner tools |
 | `src/feed.js` | Sportmonks live data |
 | `wrangler.jsonc` | Cloudflare settings, and `BOARD_MODE` (`approve` or `open`) |
 

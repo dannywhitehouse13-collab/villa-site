@@ -1,10 +1,11 @@
 // Claret and Blue Corner: API for the board, chat, predictions and the live match.
 // Secrets (set in Cloudflare, never in this repo): ADMIN_KEY, SPORTMONKS_TOKEN (optional).
 import { FIX } from '../public/data.js';
+import { link } from '../public/embed.js';
 import { syncSchedule, syncLive } from './feed.js';
 
-const LISTS = { posts: 100, replies: 500, ups: 2000, predictions: 500, chat: 200 };
-const FIELDS = { posts: { title: 100, body: 2000, cat: 30, by: 30 }, replies: { p: 40, body: 1000, by: 30 }, chat: { m: 40, body: 300, by: 30 } };
+const LISTS = { posts: 100, replies: 500, ups: 2000, predictions: 500, chat: 200, pics: 400 };
+const FIELDS = { posts: { title: 100, body: 2000, cat: 30 }, replies: { p: 40, body: 1000 }, chat: { m: 40, body: 300 }, pics: { m: 40 } };
 const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -19,6 +20,8 @@ const setup = db => ready ??= db.batch([
   'CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, col TEXT, u TEXT, t INTEGER, data TEXT, st INTEGER DEFAULT 1)',
   'CREATE INDEX IF NOT EXISTS docs_col ON docs (col, t)',
   'CREATE TABLE IF NOT EXISTS users (u TEXT PRIMARY KEY, ok INTEGER DEFAULT 0, ban INTEGER DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS accounts (u TEXT PRIMARY KEY, name TEXT, lname TEXT UNIQUE, salt TEXT, hash TEXT, code TEXT, t INTEGER)',
+  'CREATE TABLE IF NOT EXISTS sessions (tok TEXT PRIMARY KEY, u TEXT, exp INTEGER)',
   'CREATE TABLE IF NOT EXISTS reports (path TEXT, who TEXT, PRIMARY KEY (path, who))',
   'CREATE TABLE IF NOT EXISTS hits (k TEXT, t INTEGER)',
   'CREATE INDEX IF NOT EXISTS hits_k ON hits (k, t)',
@@ -35,15 +38,15 @@ async function limit(db, k, max, ms) {
 }
 const adminOn = env => (env.ADMIN_KEY || '').length >= 12;
 async function who(req, env) {
-  const c = cookies(req), u = c.fan && /^[0-9a-f]{48}$/.test(c.fan) ? (await sha(c.fan)).slice(0, 20) : null;
-  let owner = false;
+  const c = cookies(req); let acc = null, owner = false;
+  if (/^[0-9a-f]{48}$/.test(c.fan || '')) acc = await env.DB.prepare('SELECT a.u, a.name FROM sessions s JOIN accounts a ON a.u = s.u WHERE s.tok = ? AND s.exp > ?').bind(await sha(c.fan), Date.now()).first();
   if (adminOn(env) && c.adm) { const [exp, sig] = c.adm.split('.'); owner = +exp > Date.now() && same(sig || '', await hmac(env.ADMIN_KEY, 'adm' + exp)); }
-  return { u, owner };
+  return { u: acc?.u || (owner ? 'owner' : null), name: acc?.name || (owner ? 'Site owner' : null), acc: !!acc, owner };
 }
 const kv = async db => Object.fromEntries((await db.prepare('SELECT k, v, n FROM kv').all()).results.map(r => [r.k, r]));
 
 async function state(req, env, ctx, url) {
-  const me = await who(req, env), k = await kv(env.DB), out = { me: { id: me.u, owner: me.owner }, rev: k.rev.n, lr: k.live.n + k.ball.n };
+  const me = await who(req, env), k = await kv(env.DB), out = { me: { id: me.u, name: me.name, acc: me.acc, owner: me.owner }, rev: k.rev.n, lr: k.live.n + k.ball.n };
   if (env.SPORTMONKS_TOKEN) ctx.waitUntil(Promise.all([syncSchedule(env), syncLive(env)]).catch(e => console.error('feed', e.message)));
   out.live = { current: k.live.v === '{}' ? null : JSON.parse(k.live.v), ball: k.ball.v ? JSON.parse(k.ball.v) : null };
   out.fx = JSON.parse(k.sched.v);
@@ -76,32 +79,35 @@ async function write(req, env, b) {
     if (col === 'ups') path = 'ups/' + id.split('_')[0] + '_' + me.u;
     const r = await db.prepare('SELECT u FROM docs WHERE path = ?').bind(path).first();
     if (r && !me.owner && (!me.u || r.u !== me.u)) throw new Bad('You can only delete your own posts.', 403);
-    await db.prepare('DELETE FROM docs WHERE path = ?').bind(path).run(); await bump(db);
+    await db.prepare('DELETE FROM docs WHERE path = ?').bind(path).run();
+    if (col === 'posts') await db.prepare("DELETE FROM docs WHERE col IN ('replies', 'ups') AND json_extract(data, '$.p') = ?").bind(id).run();
+    await bump(db);
     return json({ ok: true });
   }
   if (b.op !== 'set') throw new Bad('That isn\'t supported.');
-  const h = {}; let u = me.u;
-  const ip = (await hmac(env.ADMIN_KEY || 'fan', 'ip' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 20);
-  if (!me.owner) { await limit(db, 'w' + ip, 12, 6e4); await limit(db, 'd' + ip, 200, 864e5); }
-  if (!u) { const tok = hex(crypto.getRandomValues(new Uint8Array(24))); u = (await sha(tok)).slice(0, 20); h['set-cookie'] = `fan=${tok}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`; }
+  if (!me.u) throw new Bad('Sign in to do that.', 401);
+  const u = me.u, ip = await ipOf(req, env);
+  if (!me.owner) { await limit(db, 'w' + u, 12, 6e4); await limit(db, 'd' + ip, 400, 864e5); }
   const usr = await db.prepare('SELECT ok, ban FROM users WHERE u = ?').bind(u).first() || { ok: 0, ban: 0 };
   if (usr.ban) throw new Bad('You can\'t post here.', 403);
   const now = Date.now(); let path = col + '/' + id, v = {}, st = 1;
   if (FIELDS[col]) {
     for (const [f, n] of Object.entries(FIELDS[col])) v[f] = clean(d[f], n);
+    v.by = me.name;
+    if (col === 'pics') { const l = link(d.url); if (!l) throw new Bad('That link isn\'t from a site we can show. Copy the link to the post itself.'); v.url = l.url; v.cap = d.cap ? clean(d.cap, 120) : ''; }
     if (col === 'replies' && !await db.prepare("SELECT 1 x FROM docs WHERE path = ? AND st = 1").bind('posts/' + v.p).first()) throw new Bad('That topic isn\'t there any more.');
     if (await db.prepare('SELECT 1 x FROM docs WHERE path = ?').bind(path).first()) throw new Bad('That was already posted.', 409);
     st = me.owner || usr.ok || env.BOARD_MODE === 'open' ? 1 : 0;
   } else if (col === 'ups') { v.p = clean(d.p, 40); path = 'ups/' + v.p + '_' + u; if (!await db.prepare('SELECT 1 x FROM docs WHERE path = ?').bind('posts/' + v.p).first()) throw new Bad('That topic isn\'t there any more.'); }
   else {
-    v.m = clean(d.m, 40); v.by = clean(d.by, 30); for (const f of ['h', 'a']) { if (!Number.isInteger(d[f]) || d[f] < 0 || d[f] > 20) throw new Bad('Scores go from 0 to 20.'); v[f] = d[f]; }
+    v.m = clean(d.m, 40); v.by = me.name; for (const f of ['h', 'a']) { if (!Number.isInteger(d[f]) || d[f] < 0 || d[f] > 20) throw new Bad('Scores go from 0 to 20.'); v[f] = d[f]; }
     const m = FIX.find(f => f[0] === v.m)?.[1], s = m ? +new Date(m) : JSON.parse((await db.prepare("SELECT v FROM kv WHERE k = 'sched'").first()).v).find(f => f.id === v.m)?.t;
     if (!s || s <= now) throw new Bad('Predictions for this match are closed.');
     path = 'predictions/' + v.m + '_' + u; st = me.owner || usr.ok || env.BOARD_MODE === 'open' ? 1 : 0;
   }
   await db.prepare('INSERT INTO docs (path, col, u, t, data, st) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(path) DO UPDATE SET t = excluded.t, data = excluded.data, st = excluded.st').bind(path, col, u, now, JSON.stringify(v), st).run();
   await bump(db);
-  return json({ ok: true, id: u, wait: st === 0 }, 200, h);
+  return json({ ok: true, wait: st === 0 });
 }
 
 async function admin(req, env, b) {
@@ -111,15 +117,64 @@ async function admin(req, env, b) {
   if (b.do === 'ends') { const v = JSON.parse((await db.prepare("SELECT v FROM kv WHERE k = 'live'").first()).v); v.flip = !v.flip; v.sure = true; await db.prepare("UPDATE kv SET v = ?, n = n + 1 WHERE k = 'live'").bind(JSON.stringify(v)).run(); return json({ ok: true }); }
   const r = await db.prepare('SELECT u FROM docs WHERE path = ?').bind(path).first();
   if (!r) throw new Bad('That post has gone.', 404);
+  if (b.do === 'ban' && (!r.u || r.u === 'owner')) throw new Bad('You can\'t ban the site owner.');
   if (b.do === 'approve') await db.batch([
     db.prepare('INSERT INTO users (u, ok) VALUES (?, 1) ON CONFLICT(u) DO UPDATE SET ok = 1, ban = 0').bind(r.u),
     db.prepare('UPDATE docs SET st = 1 WHERE path = ? OR (u = ? AND st = 0)').bind(path, r.u), db.prepare('DELETE FROM reports WHERE path = ?').bind(path)]);
   else if (b.do === 'ban') await db.batch([
-    db.prepare('INSERT INTO users (u, ban) VALUES (?, 1) ON CONFLICT(u) DO UPDATE SET ban = 1, ok = 0').bind(r.u), db.prepare('DELETE FROM docs WHERE u = ?').bind(r.u)]);
+    db.prepare('INSERT INTO users (u, ban) VALUES (?, 1) ON CONFLICT(u) DO UPDATE SET ban = 1, ok = 0').bind(r.u), db.prepare('DELETE FROM sessions WHERE u = ?').bind(r.u), db.prepare('DELETE FROM docs WHERE u = ?').bind(r.u)]);
   else throw new Bad('That isn\'t supported.');
   await bump(db); return json({ ok: true });
 }
 
+const ipOf = async (req, env) => (await hmac(env.ADMIN_KEY || 'fan', 'ip' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 20);
+const rnd = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+// The browser stretches the password (600,000 rounds of PBKDF2) and sends only the result, which is salted and hashed again here.
+const keyOf = k => { if (!/^[0-9a-f]{64}$/.test(k || '')) throw new Bad('That didn\'t look right. Reload the page and try again.'); return k; };
+const newCode = () => { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', out = []; while (out.length < 16) for (const b of crypto.getRandomValues(new Uint8Array(24))) if (b < 248 && out.length < 16) out.push(A[b % 31]); return out.join('').replace(/(.{4})(?=.)/g, '$1-'); };
+const codeHash = c => sha('code' + String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+async function session(db, u) {
+  const tok = rnd(24), exp = Date.now() + 60 * 864e5;
+  await db.batch([db.prepare('INSERT INTO sessions (tok, u, exp) VALUES (?, ?, ?)').bind(await sha(tok), u, exp), db.prepare('DELETE FROM sessions WHERE exp < ?').bind(Date.now())]);
+  return { 'set-cookie': `fan=${tok}; Path=/; Max-Age=5184000; HttpOnly; Secure; SameSite=Lax` };
+}
+const gone = { 'set-cookie': 'fan=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax' };
+async function account(req, env, b, what) {
+  const db = env.DB, ip = await ipOf(req, env), name = String(b.name || '').trim(), low = name.toLowerCase();
+  if (what === 'signout') { const c = cookies(req).fan; if (c) await db.prepare('DELETE FROM sessions WHERE tok = ?').bind(await sha(c)).run(); return json({ ok: true }, 200, gone); }
+  if (what === 'signup') {
+    if (!/^[A-Za-z0-9_-]{3,20}$/.test(name)) throw new Bad('Usernames are 3 to 20 letters, numbers, dashes or underscores.');
+    if (/admin|moderator|official|siteowner|^owner$|^astonvilla(fc)?$/.test(low.replace(/[_-]/g, ''))) throw new Bad('That username is reserved. Try another.');
+    if (b.age !== true) throw new Bad('You need to be 13 or over to join.');
+    if (b.site) throw new Bad('Something went wrong. Try again.');
+    keyOf(b.key); await limit(db, 's' + ip, 8, 36e5);
+    if (await db.prepare('SELECT 1 x FROM accounts WHERE lname = ?').bind(low).first()) throw new Bad('That username is taken. Try another.', 409);
+    const u = rnd(10), salt = rnd(16), code = newCode();
+    const done = await db.prepare('INSERT OR IGNORE INTO accounts (u, name, lname, salt, hash, code, t) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(u, name, low, salt, await sha(salt + b.key), await codeHash(code), Date.now()).run();
+    if (done.meta.changes !== 1) throw new Bad('That username is taken. Try another.', 409);
+    return json({ ok: true, code }, 200, await session(db, u));
+  }
+  if (what === 'signin' || what === 'reset') {
+    await limit(db, 'i' + ip, 40, 9e5); await limit(db, 'i' + ip + low.slice(0, 20), 8, 9e5); keyOf(b.key);
+    const a = await db.prepare('SELECT a.*, u.ban FROM accounts a LEFT JOIN users u ON u.u = a.u WHERE a.lname = ?').bind(low).first();
+    const ok = what === 'signin' ? same(await sha((a?.salt || '') + b.key), a?.hash || '') : same(await codeHash(b.code), a?.code || '');
+    if (!a || !ok) throw new Bad(what === 'signin' ? 'That username or password isn\'t right.' : 'That username or recovery code isn\'t right.', 403);
+    if (a.ban) throw new Bad('This account has been closed.', 403);
+    if (what === 'signin') return json({ ok: true }, 200, await session(db, a.u));
+    const salt = rnd(16), code = newCode();
+    await db.batch([db.prepare('UPDATE accounts SET salt = ?, hash = ?, code = ? WHERE u = ?').bind(salt, await sha(salt + b.key), await codeHash(code), a.u), db.prepare('DELETE FROM sessions WHERE u = ?').bind(a.u)]);
+    return json({ ok: true, code }, 200, await session(db, a.u));
+  }
+  // delete my account
+  const me = await who(req, env); if (!me.acc) throw new Bad('Sign in first.', 401);
+  await limit(db, 'x' + me.u, 8, 9e5); keyOf(b.key);
+  const a = await db.prepare('SELECT salt, hash FROM accounts WHERE u = ?').bind(me.u).first();
+  if (!same(await sha(a.salt + b.key), a.hash)) throw new Bad('That password isn\'t right.', 403);
+  await db.batch([
+    db.prepare("DELETE FROM docs WHERE col IN ('replies', 'ups') AND json_extract(data, '$.p') IN (SELECT substr(path, 7) FROM docs WHERE col = 'posts' AND u = ?)").bind(me.u),
+    ...['docs', 'sessions', 'users', 'accounts'].map(t => db.prepare(`DELETE FROM ${t} WHERE u = ?`).bind(me.u))]);
+  await bump(db); return json({ ok: true }, 200, gone);
+}
 async function api(req, env, ctx, url) {
   await setup(env.DB);
   if (req.method === 'GET' && url.pathname === '/api/state') return state(req, env, ctx, url);
@@ -130,7 +185,9 @@ async function api(req, env, ctx, url) {
   if (!b || typeof b !== 'object') throw new Bad('That didn\'t look right.');
   if (url.pathname === '/api/write') return write(req, env, b);
   if (url.pathname === '/api/admin') return admin(req, env, b);
-  const ip = (await hmac(env.ADMIN_KEY || 'fan', 'ip' + (req.headers.get('cf-connecting-ip') || ''))).slice(0, 20);
+  const what = url.pathname.slice(5);
+  if (['signup', 'signin', 'signout', 'reset', 'close'].includes(what)) return account(req, env, b, what);
+  const ip = await ipOf(req, env);
   if (url.pathname === '/api/login') {
     if (!adminOn(env)) throw new Bad('Set ADMIN_KEY in Cloudflare first, with at least 12 characters.', 503);
     await limit(env.DB, 'l' + ip, 6, 9e5);
@@ -141,7 +198,7 @@ async function api(req, env, ctx, url) {
   if (url.pathname === '/api/logout') return json({ ok: true }, 200, { 'set-cookie': 'adm=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict' });
   if (url.pathname === '/api/report') {
     const path = String(b.path || ''); await limit(env.DB, 'r' + ip, 10, 36e5);
-    if (!/^(posts|replies|chat)\/[\w-]+$/.test(path)) throw new Bad('That address isn\'t valid.');
+    if (!/^(posts|replies|chat|pics)\/[\w-]+$/.test(path)) throw new Bad('That address isn\'t valid.');
     await env.DB.prepare('INSERT OR IGNORE INTO reports (path, who) VALUES (?, ?)').bind(path, ip).run();
     const n = (await env.DB.prepare('SELECT COUNT(*) c FROM reports WHERE path = ?').bind(path).first()).c;
     if (n >= 3) { await env.DB.prepare('UPDATE docs SET st = 2 WHERE path = ?').bind(path).run(); await bump(env.DB); }
