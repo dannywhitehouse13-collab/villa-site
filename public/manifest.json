@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Claret and Blue Corner",
+  "short_name": "C&B Corner",
+  "description": "An unofficial Aston Villa fan site: live matches, tactics, predictions and talk.",
+  "lang": "en-GB",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1c030d",
+  "theme_color": "#1c030d",
+  "categories": ["sports"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Live match", "url": "/#live", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Predict the score", "url": "/#predict", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "League table", "url": "/#table", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

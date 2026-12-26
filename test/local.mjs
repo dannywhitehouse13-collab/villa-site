@@ -7,7 +7,7 @@ export function d1() {
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }), all: async () => ({ results: db.prepare(sql).all(...a) }), first: async () => db.prepare(sql).get(...a) ?? null, go: () => /^\s*select/i.test(sql) ? { results: db.prepare(sql).all(...a) } : db.prepare(sql).run(...a) });
   return { prepare: s => st(s), batch: async l => l.map(x => x.go()) };
 }
-const TYPES = { js: 'text/javascript', html: 'text/html', css: 'text/css', svg: 'image/svg+xml' };
+const TYPES = { js: 'text/javascript', html: 'text/html', css: 'text/css', svg: 'image/svg+xml', json: 'application/json', png: 'image/png' };
 export async function serve(worker, env, port) {
   env.ASSETS = { fetch: async r => { const p = new URL(r.url).pathname; const f = p === '/' ? '/index.html' : p; try { const csp = (await readFile('public/_headers', 'utf8')).match(/Content-Security-Policy: (.*)/)[1]; return new Response(await readFile('public' + f), { headers: { 'content-type': TYPES[f.split('.').pop()] || 'text/plain', 'content-security-policy': csp } }); } catch { return new Response('Not found', { status: 404 }); } } };
   const s = http.createServer(async (q, a) => {

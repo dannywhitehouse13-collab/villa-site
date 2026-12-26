@@ -51,7 +51,7 @@ $('pbox').innerHTML=`<a class="back" href="#squad">All players</a><div class="ph
 <div style="display:grid;gap:20px"><div class="card"><h2>Profile</h2><dl class="pr"><dt>Age</dt><dd>${p.age}</dd><dt>Plays for</dt><dd>${flag(p.nat)}${p.nat}</dd>${p.h?`<dt>Height</dt><dd>${p.h}</dd>`:''}<dt>Signed from</dt><dd>${p.from}</dd></dl></div><div class="card"><h2>Against Leeds</h2><p style="margin-top:10px">${LM[p.id]||'Did not play.'}</p><a class="btn" style="margin-top:14px" href="#match">See the tactics</a></div><div class="card"><h2>Have your say</h2><p style="margin-top:10px">How has ${p.s} played this season?</p><button type="button" id="talk" style="margin-top:14px">Start a topic</button></div></div></div>
 <div class="pn"><a class="btn" href="#player-${a.id}" aria-label="Previous player, ${a.name}">${a.s}</a><a class="btn" href="#player-${b.id}" aria-label="Next player, ${b.name}">${b.s}</a></div>`;
 $('talk').onclick=()=>{location.hash='board';$('cat').value='Players';$('title').value='How has '+p.s+' played this season?';$('title').dispatchEvent(new Event('input',{bubbles:true}))}}
-function route(){let h=location.hash.slice(1),v=h;if(h.startsWith('player-')&&P[h.slice(7)]){player(P[h.slice(7)]);v='player'}if(h.startsWith('past-')&&typeof openPast==='function'&&openPast(h.slice(5)))v='past';if(!['home','live','match','squad','player','board','fixtures','table','predict','preview','past','account','rules','owner'].includes(v))v='home';for(const s of document.querySelectorAll('main>.v'))s.hidden=s.id!=='v-'+v;for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+(v==='player'?'squad':v==='past'||v==='preview'?'fixtures':v==='predict'?'board':v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}scrollTo(0,0)}
+function route(){let h=location.hash.slice(1),v=h;if(h.startsWith('player-')&&P[h.slice(7)]){player(P[h.slice(7)]);v='player'}if(h.startsWith('past-')&&typeof openPast==='function'&&openPast(h.slice(5)))v='past';if(!['home','live','match','squad','player','board','fixtures','table','predict','preview','app','past','account','rules','owner'].includes(v))v='home';for(const s of document.querySelectorAll('main>.v'))s.hidden=s.id!=='v-'+v;for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+(v==='player'?'squad':v==='past'||v==='preview'?'fixtures':v==='predict'?'board':v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}scrollTo(0,0)}
 let openPast=null;addEventListener('hashchange',route);if(!location.hash.startsWith('#past-'))route();
 // Merge in fixtures and results from the live data service, when it's connected
 const first=await poll();
@@ -247,3 +247,12 @@ $('ocb').onclick=async e=>{e.target.disabled=true;$('ock').textContent='Checking
   sub(db.collection('pics'),d=>{pics=d;drawPics()});sub(db.collection('ups'),d=>ups=d);sub(db.collection('predictions'),d=>preds=d);
  }catch{clearTimeout(timer);st.textContent=off}
 })();
+
+// installing as an app
+{const inApp=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;let ask=null,done=inApp();
+const show=()=>{$('getapp').hidden=done;$('insd').hidden=!done;$('insh').hidden=done;$('insw').hidden=done||!ask};show();
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e;show()});addEventListener('appinstalled',()=>{done=true;ask=null;show()});
+for(const b of document.querySelectorAll('.ins'))b.onclick=async()=>{const q=ask;if(!q)return;ask=null;try{await q.prompt()}catch{}show()};
+navigator.serviceWorker?.register('/sw.js').catch(()=>{});
+// An app can sit in the background for days, so load the latest version when someone comes back, unless they're part-way through typing
+let away=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)away=now();else if(away&&now()-away>4*36e5&&![...document.querySelectorAll('textarea,input:not([type=checkbox],[type=number])')].some(x=>x.value))location.reload()})}

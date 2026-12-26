@@ -24,6 +24,7 @@ Every change pushed to the main branch goes live by itself.
 | `src/worker.js` | Accounts, board, chat, pictures, predictions, owner tools |
 | `public/style.css` | Colours, sizes and layout |
 | `src/fans.js` | Prediction league scoring and the player of the match vote |
+| `public/manifest.json`, `public/sw.js` | Lets phones install the site as an app. Add new files to `FILES` in `sw.js` |
 | `public/flags.js` | Squad list flags |
 | `src/feed.js` | API-Sports live data |
 | `wrangler.jsonc` | Cloudflare settings, and `BOARD_MODE` (`approve` or `open`) |
