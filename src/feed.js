@@ -73,6 +73,8 @@ export function shape(f, old, now) {
   const xn = {}; for (const i in at) if (num[i]) xn[num[i]] = at[i];
   // Pressure: shots, shots on target and corners over about the last ten minutes
   const press = t => ['Total Shots', 'Shots on Goal', 'Corner Kicks'].map(k => val(t, k) || 0), hist = (old?.hist || []).filter(h => now - h[0] < 63e4); if (play && S(V.id).length) hist.push([now, press(V.id), press(O.id)]);
+  // Momentum: running totals at the end of every three minutes. The page draws the change between them.
+  const mo = { ...(old?.mo || {}) }; if (play && S(V.id).length) mo[Math.floor(el / 3)] = [V.id, O.id].map(t => press(t).reduce((a, b) => a + b, 0));
   const pr = { v: 0, o: 0, t: 'Builds up as the match goes on.' };
   if (final) { const a = press(V.id), b = press(O.id); Object.assign(pr, { v: a[0], o: b[0], t: `Total shots over the match: Villa ${a[0]}, ${O.name} ${b[0]}.` }); }
   else if (hist.length > 1) { const a = hist[0], b = hist.at(-1), d = i => b[i].map((n, j) => Math.max(0, n - a[i][j])), v = d(1), o = d(2), say = q => `${q[0]} ${q[0] === 1 ? 'shot' : 'shots'} and ${q[2]} ${q[2] === 1 ? 'corner' : 'corners'}`; Object.assign(pr, { v: v[0] + v[1] + v[2], o: o[0] + o[1] + o[2], t: `Last ${Math.max(1, Math.round((b[0] - a[0]) / 6e4))} min: Villa ${say(v)}, ${O.name} ${say(o)}.` }); }
@@ -80,7 +82,7 @@ export function shape(f, old, now) {
   const run = old?.ca && old.status === 'live' ? old.cs + (now - old.ca) / 1e3 : -1, mins = el + extra, cs = play && old?.half === half && run >= mins * 60 - 60 && run < mins * 60 + 90 ? run : mins * 60;
   const form = l => l.formation ? l.formation : '';
   const pl = [...new Set([...start.map(p => p.number), ...[...on].map(i => num[i]), ...(f.events || []).filter(e => /^subst/i.test(e.type) && e.team.id === V.id).flatMap(e => [num[e.player?.id], num[e.assist?.id]])])].filter(Number.isInteger); // everyone who played
-  return { id, pl, feed: true, opp: O.name, home, status: final ? 'ft' : brk ? 'ht' : play ? 'live' : 'pre', ko: f.fixture.timestamp * 1e3, min: String(el), cs: Math.round(cs), ca: now, half, gv: (home ? f.goals.home : f.goals.away) ?? 0, go: (home ? f.goals.away : f.goals.home) ?? 0, t: now,
+  return { id, pl, mo, feed: true, opp: O.name, home, status: final ? 'ft' : brk ? 'ht' : play ? 'live' : 'pre', ko: f.fixture.timestamp * 1e3, min: String(el), cs: Math.round(cs), ca: now, half, gv: (home ? f.goals.home : f.goals.away) ?? 0, go: (home ? f.goals.away : f.goals.home) ?? 0, t: now,
     info: [f.league?.name, f.fixture.venue?.name].filter(Boolean).join(', ') + '.' + (f.fixture.referee ? ' Referee: ' + f.fixture.referee.split(',')[0] + '.' : ''), form: (form(vl) ? `Villa started ${form(vl)}. ` : '') + 'Substitutes are shown in the position they took over.', ox: (form(lu(O.id)) ? form(lu(O.id)) + ': ' : '') + ((lu(O.id).startXI || []).map(p => p.player.name).join(', ') || 'Not out yet') + '.', xn, ev, st, hist, pr };
 }
 export async function syncLive(env) {

@@ -88,7 +88,7 @@ const KV = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { v: JS
 assert.equal(matchOf('mun1', sc('2027-01-16T15:00Z'), 1).k, mt, 'a 15:00 placeholder is ignored'); assert.equal(matchOf('mun1', sc('2027-01-16T12:30Z'), 1).k, mt - 5 * 36e5, 'a real change is used'); assert.equal(matchOf('mun1', sc('2027-01-16T12:30Z', { s: '1H' }), 1).open, false); assert.equal(matchOf('nope', sc('2027-01-16T12:30Z'), 1), null);
 const dn = KV({ done: [{ id: 'as9', t: mt, o: 'Man Utd', h: 1, c: 'PL', g: [1, 0] }], recap: { [dayOf(mt)]: { pl: [1, 2] } } }); assert.equal(poll(dn, mt + 1e6).open, true); assert.equal(poll(dn, mt + 4 * 864e5).open, false);
 // tables and votes through the site itself
-const kvs = o => Promise.all(Object.entries(o).map(([k, v]) => env.DB.prepare('UPDATE kv SET v = ? WHERE k = ?').bind(JSON.stringify(v), k).run())), today = dayOf(Date.now()), vote = (n, m = today) => ({ op: 'set', path: 'votes/x', data: { m, n } });
+const kvs = o => Promise.all(Object.entries(o).map(([k, v]) => env.DB.prepare('UPDATE kv SET v = ? WHERE k = ?').bind(JSON.stringify(v), k).run())), today = dayOf(Date.now() - 72e5), vote = (n, m = today) => ({ op: 'set', path: 'votes/x', data: { m, n } });
 await kvs({ done: [{ id: 'as9', t: Date.now() - 72e5, o: 'Leeds', h: 1, c: 'PL', g: [1, 0] }], recap: { [today]: { pl: [7, 11] } } });
 const V = jar(), N = jar(); assert.equal((await V('signup', join('Voter1', 'c'))).s, 200);
 assert.equal((await N('write', vote(7))).s, 401, 'votes need an account'); assert.equal((await V('write', vote(99))).s, 400, 'only players who played'); assert.equal((await V('write', vote(7, '2020-01-01'))).s, 400);

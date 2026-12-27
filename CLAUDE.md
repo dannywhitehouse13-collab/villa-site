@@ -10,3 +10,4 @@ Unofficial Aston Villa fan site for a non-technical owner who mostly uses a phon
 - Never commit keys or passwords.
 - Player apps, minutes, goals, assists, tackles and passes come from the feed. xG and rating in `SQUAD` cover the first 16 league matches. Don't put running totals in player bios.
 - API-Football's player ratings are wrong (averages of 2 and 5) and so are its injury reasons, so don't show them. It misses some bans: add those to `OUT` in `public/data.js`.
+- Two looks: light (the default) and dark (`data-look=dark` on `<html>`, switched by `#look`). Check both after any visual change. Dark has its own home top (`#dk`) and live tabs. A new opponent needs shirt colours in `KITS`.
