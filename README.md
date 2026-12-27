@@ -21,7 +21,8 @@ Every change pushed to the main branch goes live by itself.
 | `public/embed.js` | Which sites people can share links from |
 | `public/index.html` | Page layout, news, styles, tactics text |
 | `public/app.js` | How the pages work, tactics phases (`PH`) |
-| `src/worker.js` | Accounts, board, chat, pictures, predictions, owner tools |
+| `public/social.js` | Villa chat: the feed, fan pages, hashtags, following, alerts |
+| `src/worker.js` | Accounts, Villa chat, match chat, pictures, predictions, owner tools |
 | `public/style.css` | Colours, sizes and layout |
 | `src/fans.js` | Prediction league scoring and the player of the match vote |
 | `public/manifest.json`, `public/sw.js` | Lets phones install the site as an app. Add new files to `FILES` in `sw.js` |

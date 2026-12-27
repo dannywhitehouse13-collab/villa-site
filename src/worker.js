@@ -1,11 +1,11 @@
-// Claret and Blue Corner: API for the board, chat, predictions and the live match.
+// Claret and Blue Corner: API for Villa chat, match chat, predictions and the live match.
 // Secrets (set in Cloudflare, never in this repo): ADMIN_KEY, APISPORTS_KEY (optional).
-import { link } from '../public/embed.js';
+import { link, size, MAX } from '../public/embed.js';
 import { syncAll } from './feed.js';
 import { extra, matchOf, poll } from './fans.js';
 
-const LISTS = { posts: 100, replies: 500, ups: 2000, predictions: 500, chat: 200, pics: 400 };
-const FIELDS = { posts: { title: 100, body: 2000, cat: 30 }, replies: { p: 40, body: 1000 }, chat: { m: 40, body: 300 }, pics: { m: 40 } };
+const LISTS = { posts: 200, replies: 800, ups: 3000, reposts: 800, predictions: 500, chat: 200, pics: 400 };
+const FIELDS = { posts: { body: 1000 }, replies: { p: 40, body: 1000 }, chat: { m: 40, body: 300 }, pics: { m: 40 } };
 const KINDS = ['Something illegal or harmful', 'My post or account was removed', 'Privacy or my details', 'Something else'];
 const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
 const enc = new TextEncoder();
@@ -56,9 +56,12 @@ async function state(req, env, ctx, url) {
   if (url.searchParams.get('r') === String(k.rev.n)) return json(out);
   if (cache.rev !== k.rev.n) {
     const q = await env.DB.batch(Object.entries(LISTS).map(([c, n]) => env.DB.prepare('SELECT path, col, u, t, data, st FROM docs WHERE col = ? ORDER BY t DESC LIMIT ?').bind(c, n)));
-    cache = { rev: k.rev.n, rows: q.flatMap(r => r.results) };
+    const f = (await env.DB.prepare("SELECT substr(path, 9, instr(path, '_') - 9) f, COUNT(*) c FROM docs WHERE col = 'follows' GROUP BY f").all()).results;
+    cache = { rev: k.rev.n, rows: q.flatMap(r => r.results), fc: Object.fromEntries(f.map(r => [r.f, r.c])) };
   }
   const rep = me.owner ? Object.fromEntries((await env.DB.prepare('SELECT path, COUNT(*) c FROM reports GROUP BY path').all()).results.map(r => [r.path, r.c])) : {};
+  out.fc = cache.fc; // follower numbers are public, who follows whom isn't
+  out.fol = me.acc ? (await env.DB.prepare("SELECT substr(path, 9, instr(path, '_') - 9) f FROM docs WHERE col = 'follows' AND u = ?").bind(me.u).all()).results.map(r => r.f) : [];
   out.docs = Object.fromEntries(Object.keys(LISTS).map(c => [c, []]));
   for (const r of cache.rows) if (r.st === 1 || me.owner || (me.u && r.u === me.u && r.st === 0))
     out.docs[r.col].push({ ...JSON.parse(r.data), id: r.path.split('/')[1], u: r.u, t: r.t, ...(r.st !== 1 ? { wait: r.st } : {}), ...(rep[r.path] ? { rep: rep[r.path] } : {}) });
@@ -77,14 +80,14 @@ async function write(req, env, b) {
     await db.prepare('UPDATE kv SET v = ?, n = n + 1 WHERE k = ?').bind(JSON.stringify(v), key).run();
     return json({ ok: true });
   }
-  if (!LISTS[col] && col !== 'votes') throw new Bad('That address isn\'t valid.');
+  if (!LISTS[col] && col !== 'votes' && col !== 'follows') throw new Bad('That address isn\'t valid.');
   if (b.op === 'delete' && col !== 'votes') {
     let path = col + '/' + id;
-    if (col === 'ups') path = 'ups/' + id.split('_')[0] + '_' + me.u;
+    if (col === 'ups' || col === 'reposts' || col === 'follows') path = col + '/' + id.split('_')[0] + '_' + me.u;
     const r = await db.prepare('SELECT u FROM docs WHERE path = ?').bind(path).first();
     if (r && !me.owner && (!me.u || r.u !== me.u)) throw new Bad('You can only delete your own posts.', 403);
     await db.batch([db.prepare('DELETE FROM docs WHERE path = ?').bind(path), db.prepare('DELETE FROM reports WHERE path = ?').bind(path)]);
-    if (col === 'posts') await db.prepare("DELETE FROM docs WHERE col IN ('replies', 'ups') AND json_extract(data, '$.p') = ?").bind(id).run();
+    if (col === 'posts' || col === 'replies') await db.prepare("DELETE FROM docs WHERE col IN ('replies', 'ups', 'reposts') AND json_extract(data, '$.p') = ?").bind(id).run();
     await bump(db);
     return json({ ok: true });
   }
@@ -98,8 +101,9 @@ async function write(req, env, b) {
   if (FIELDS[col]) {
     for (const [f, n] of Object.entries(FIELDS[col])) v[f] = clean(d[f], n);
     v.by = me.name;
+    if (v.body && col !== 'chat') { v.body = v.body.replace(/\n{3,}/g, '\n\n'); if (size(v.body) > MAX) throw new Bad(`Posts can be up to ${MAX} characters.`); }
     if (col === 'pics') { const l = link(d.url); if (!l) throw new Bad('That link isn\'t from a site we can show. Copy the link to the post itself.'); v.url = l.url; v.cap = d.cap ? clean(d.cap, 120) : ''; }
-    if (col === 'replies' && !await db.prepare("SELECT 1 x FROM docs WHERE path = ? AND st = 1").bind('posts/' + v.p).first()) throw new Bad('That topic isn\'t there any more.');
+    if (col === 'replies' && !await db.prepare("SELECT 1 x FROM docs WHERE path = ? AND st = 1").bind('posts/' + v.p).first()) throw new Bad('That post isn\'t there any more.');
     if (await db.prepare('SELECT 1 x FROM docs WHERE path = ?').bind(path).first()) throw new Bad('That was already posted.', 409);
     st = me.owner || usr.ok === 1 || env.BOARD_MODE === 'open' ? 1 : 0;
   } else if (col === 'votes') {
@@ -107,7 +111,15 @@ async function write(req, env, b) {
     if (!q?.open || d.m !== q.key) throw new Bad('Voting for this match has closed.');
     if (!q.men.includes(d.n)) throw new Bad('That player didn\'t play in this match.');
     path = `votes/${q.key}_${u}`;
-  } else if (col === 'ups') { v.p = clean(d.p, 40); path = 'ups/' + v.p + '_' + u; if (!await db.prepare('SELECT 1 x FROM docs WHERE path = ?').bind('posts/' + v.p).first()) throw new Bad('That topic isn\'t there any more.'); }
+  } else if (col === 'ups' || col === 'reposts') {
+    v.p = clean(d.p, 40); path = `${col}/${v.p}_${u}`;
+    if (!/^[\w-]+$/.test(v.p) || !await db.prepare('SELECT 1 x FROM docs WHERE path IN (?, ?) AND st = 1').bind('posts/' + v.p, col === 'ups' ? 'replies/' + v.p : '').first()) throw new Bad('That post isn\'t there any more.');
+    if (col === 'reposts') { if (!me.owner && usr.ok !== 1 && env.BOARD_MODE !== 'open') throw new Bad('You can repost once the site owner has approved your first post.'); v.by = me.name; }
+  } else if (col === 'follows') {
+    if (!me.acc) throw new Bad('Sign in with a fan account to follow people.');
+    if (id === u || !await db.prepare('SELECT 1 x FROM accounts WHERE u = ?').bind(id).first()) throw new Bad('You can\'t follow that account.');
+    path = `follows/${id}_${u}`;
+  }
   else {
     v.m = clean(d.m, 40); v.by = me.name; for (const f of ['h', 'a']) { if (!Number.isInteger(d[f]) || d[f] < 0 || d[f] > 20) throw new Bad('Scores go from 0 to 20.'); v[f] = d[f]; }
     const m = matchOf(v.m, await kv(db), now);
@@ -136,7 +148,7 @@ async function admin(req, env, b) {
     db.prepare('INSERT INTO users (u, ok) VALUES (?, 1) ON CONFLICT(u) DO UPDATE SET ok = 1, ban = 0').bind(r.u),
     db.prepare('UPDATE docs SET st = 1 WHERE path = ? OR (u = ? AND st = 0)').bind(path, r.u), db.prepare('DELETE FROM reports WHERE path = ?').bind(path)]);
   else if (b.do === 'ban') await db.batch([
-    db.prepare('INSERT INTO users (u, ban) VALUES (?, 1) ON CONFLICT(u) DO UPDATE SET ban = 1, ok = 0').bind(r.u), db.prepare('DELETE FROM sessions WHERE u = ?').bind(r.u), db.prepare('DELETE FROM docs WHERE u = ?').bind(r.u)]);
+    db.prepare('INSERT INTO users (u, ban) VALUES (?, 1) ON CONFLICT(u) DO UPDATE SET ban = 1, ok = 0').bind(r.u), db.prepare('DELETE FROM sessions WHERE u = ?').bind(r.u), db.prepare('DELETE FROM docs WHERE u = ?').bind(r.u), db.prepare("DELETE FROM docs WHERE col = 'follows' AND path LIKE ? ESCAPE '\\'").bind('follows/' + r.u + '\\_%')]);
   else throw new Bad('That isn\'t supported.');
   await bump(db); return json({ ok: true });
 }
@@ -185,7 +197,8 @@ async function account(req, env, b, what) {
   const a = await db.prepare('SELECT salt, hash FROM accounts WHERE u = ?').bind(me.u).first();
   if (!same(await sha(a.salt + b.key), a.hash)) throw new Bad('That password isn\'t right.', 403);
   await db.batch([
-    db.prepare("DELETE FROM docs WHERE col IN ('replies', 'ups') AND json_extract(data, '$.p') IN (SELECT substr(path, 7) FROM docs WHERE col = 'posts' AND u = ?)").bind(me.u),
+    db.prepare("DELETE FROM docs WHERE col IN ('replies', 'ups', 'reposts') AND json_extract(data, '$.p') IN (SELECT substr(path, 7) FROM docs WHERE col = 'posts' AND u = ?)").bind(me.u),
+    db.prepare("DELETE FROM docs WHERE col = 'follows' AND path LIKE ? ESCAPE '\\'").bind('follows/' + me.u + '\\_%'),
     ...['docs', 'sessions', 'users', 'accounts'].map(t => db.prepare(`DELETE FROM ${t} WHERE u = ?`).bind(me.u))]);
   await bump(db); return json({ ok: true }, 200, gone);
 }

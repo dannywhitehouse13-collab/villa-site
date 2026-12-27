@@ -1,16 +1,17 @@
 import { SQUAD, FIX, MATCHES, OUT } from './data.js';
 import { link, siteNames } from './embed.js';
 import { flag } from './flags.js';
+import { social } from './social.js';
 // --- Server connection. It gives the rest of the page the same db calls whichever version it runs in.
-let rev='',subs=[],cur={},docs={},onMe=()=>{},onFail=()=>{},onDocs=()=>{},waiting=false,busyP=null,meId=null;
+let rev='',subs=[],cur={},docs={},onMe=()=>{},onFail=()=>{},onDocs=()=>{},fol=new Set(),fc={},waiting=false,busyP=null,meId=null;
 async function call(path,body){let r;try{r=await fetch('/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})}catch{throw new Error('No connection. Try again.')}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong. Try again.');return j}
 const snapOf=k=>({docs:(docs[k]||[]).map(d=>({id:d.id,data:()=>d}))}),oneOf=k=>({exists:!!cur[k],data:()=>cur[k]});
-function poll(){return busyP??=(async()=>{try{const r=await fetch('/api/state?r='+encodeURIComponent(rev));if(!r.ok)throw 0;const s=await r.json();cur=s.live||{};meId=s.me.id;if(s.docs){docs=s.docs;rev=String(s.rev)}
+function poll(){return busyP??=(async()=>{try{const r=await fetch('/api/state?r='+encodeURIComponent(rev));if(!r.ok)throw 0;const s=await r.json();cur=s.live||{};meId=s.me.id;if(s.docs){docs=s.docs;fol=new Set(s.fol);fc=s.fc||{};rev=String(s.rev)}
  for(const x of subs)if(x.one)x.f(oneOf(x.k));else if(s.docs)x.f(snapOf(x.k));onMe(s.me);if(s.docs)onDocs();return s}catch{if(!Object.keys(docs).length)for(const x of subs)x.err?.();return null}finally{busyP=null}})()}
 const put=async(op,path,data)=>{try{const r=await call('write',{op,path,data});waiting=!!r.wait}catch(e){onFail(e.message);throw e}await poll()};
 const coll=k=>({orderBy(){return this},limit(){return this},onSnapshot(f,err){subs.push({k,f,err});if(docs[k])f(snapOf(k))}});
 const use=async n=>n==='db'?{collection:coll,doc:p=>({set:d=>put('set',p,d),update:d=>put('update',p,d),delete:()=>put('delete',p),onSnapshot(f,err){const k=p.split('/')[1];subs.push({k,f,err,one:true});f(oneOf(k))}})}:{id:async()=>first?.me.id||'anon',isOwner:async()=>!!first?.me.owner,can:async()=>true,canEdit:async()=>!!first?.me.owner};
-{let last=Date.now();setInterval(()=>{if(document.hidden)return;const live=location.hash==='#live'&&cur.current?.status==='live',gap=live?5000:location.hash==='#board'?15000:45000;if(Date.now()-last>=gap){last=Date.now();poll()}},1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})}
+{let last=Date.now();setInterval(()=>{if(document.hidden)return;const live=location.hash==='#live'&&cur.current?.status==='live',gap=live?5000:/^#(board|post-|tag-|fan-)/.test(location.hash)?15000:45000;if(Date.now()-last>=gap){last=Date.now();poll()}},1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})}
 
 const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const S=SQUAD.map(([id,n,name,s,p,age,nat,h,from,ap,m,g,a,x,r,t,pa,bio])=>({id,n,name,s,p,age,nat,h,from,ap,m,g,a,x,r,t,pa,bio}));
@@ -48,11 +49,11 @@ let shown=null;function player(p){shown=p;const i=S.indexOf(p),a=S[(i+S.length-1
 $('pbox').innerHTML=`<a class="back" href="#squad">All players</a><div class="ph"><div><p class="small">${p.p}, number ${p.n}</p><h1>${p.name}</h1></div>${shirt(p)}<p>${p.bio}</p></div>
 <div class="nums">${[[p.ap,'Apps'],[p.m.toLocaleString('en-GB'),'Minutes'],...(gk?[]:[[p.g,'Goals'],[p.a,'Assists']]),[p.r==null?'–':p.r.toFixed(2),'Rating']].map(([v,l])=>`<div><b>${v}</b>${l}</div>`).join('')}</div>
 <div class="two"><div class="card"><h2>Season so far</h2>${p.ap?(gk?'':bar(p,'Goals','g')+bar(p,'Assists','a')+bar(p,'Expected goals (xG)'+(GN>16?', first 16 matches':''),'x',v=>v.toFixed(2)))+bar(p,'Minutes','m')+bar(p,'Tackles','t')+bar(p,'Passes','pa')+(!gk&&p.m>=270?`<p style="margin-top:18px"><strong>${((p.g+p.a)/p.m*90).toFixed(2)}</strong> goals and assists per 90 minutes</p>`:''):'<p style="margin-top:12px">No Premier League appearances yet this season.</p>'}<p class="small" style="margin-top:14px">Premier League 2026–27, ${gnText()}. Bars compare with the squad's best.${GN>16?' The rating covers the first 16 matches.':''}</p></div>
-<div style="display:grid;gap:20px"><div class="card"><h2>Profile</h2><dl class="pr"><dt>Age</dt><dd>${p.age}</dd><dt>Plays for</dt><dd>${flag(p.nat)}${p.nat}</dd>${p.h?`<dt>Height</dt><dd>${p.h}</dd>`:''}<dt>Signed from</dt><dd>${p.from}</dd></dl></div><div class="card"><h2>Against Leeds</h2><p style="margin-top:10px">${LM[p.id]||'Did not play.'}</p><a class="btn" style="margin-top:14px" href="#match">See the tactics</a></div><div class="card"><h2>Have your say</h2><p style="margin-top:10px">How has ${p.s} played this season?</p><button type="button" id="talk" style="margin-top:14px">Start a topic</button></div></div></div>
+<div style="display:grid;gap:20px"><div class="card"><h2>Profile</h2><dl class="pr"><dt>Age</dt><dd>${p.age}</dd><dt>Plays for</dt><dd>${flag(p.nat)}${p.nat}</dd>${p.h?`<dt>Height</dt><dd>${p.h}</dd>`:''}<dt>Signed from</dt><dd>${p.from}</dd></dl></div><div class="card"><h2>Against Leeds</h2><p style="margin-top:10px">${LM[p.id]||'Did not play.'}</p><a class="btn" style="margin-top:14px" href="#match">See the tactics</a></div><div class="card"><h2>Have your say</h2><p style="margin-top:10px">How has ${p.s} played this season?</p><button type="button" id="talk" style="margin-top:14px">Post about ${p.s}</button></div></div></div>
 <div class="pn"><a class="btn" href="#player-${a.id}" aria-label="Previous player, ${a.name}">${a.s}</a><a class="btn" href="#player-${b.id}" aria-label="Next player, ${b.name}">${b.s}</a></div>`;
-$('talk').onclick=()=>{location.hash='board';$('cat').value='Players';$('title').value='How has '+p.s+' played this season?';$('title').dispatchEvent(new Event('input',{bubbles:true}))}}
-function route(){let h=location.hash.slice(1),v=h;if(h.startsWith('player-')&&P[h.slice(7)]){player(P[h.slice(7)]);v='player'}if(h.startsWith('past-')&&typeof openPast==='function'&&openPast(h.slice(5)))v='past';if(!['home','live','match','squad','player','board','fixtures','table','predict','preview','app','past','account','rules','owner'].includes(v))v='home';for(const s of document.querySelectorAll('main>.v'))s.hidden=s.id!=='v-'+v;for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+(v==='player'?'squad':v==='past'||v==='preview'?'fixtures':v==='predict'?'board':v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}scrollTo(0,0)}
-let openPast=null;addEventListener('hashchange',route);if(!location.hash.startsWith('#past-'))route();
+$('talk').onclick=()=>feed?.compose('How has '+p.s+' played this season? ')}
+let feed=null;function route(){let h=location.hash.slice(1),v=h,y=0;{const o=feed?.open(h);if(o!=null){v='board';y=o}}if(h.startsWith('player-')&&P[h.slice(7)]){player(P[h.slice(7)]);v='player'}if(h.startsWith('past-')&&typeof openPast==='function'&&openPast(h.slice(5)))v='past';if(!['home','live','match','squad','player','board','fixtures','table','predict','preview','app','past','account','rules','owner'].includes(v))v='home';for(const s of document.querySelectorAll('main>.v'))s.hidden=s.id!=='v-'+v;for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+(v==='player'?'squad':v==='past'||v==='preview'?'fixtures':v==='predict'?'board':v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}scrollTo(0,y)}
+let openPast=null;addEventListener('hashchange',route);if(!/^#(past|post|tag|fan)-/.test(location.hash))route();
 // Merge in fixtures and results from the live data service, when it's connected
 const first=await poll();
 // matches: id, UTC kick-off, opponent, home?, competition
@@ -70,11 +71,7 @@ $('five').innerHTML='';$('five').append(...R.slice(0,5).reverse().map(r=>{const 
 $('rs').append(...R.map(r=>{const l=li(dm(new Date(r.t)),'',ha(r.h)+', '+r.c,r.s,r.r),a=el('a','',r.o);a.href='#past-'+r.id;l.querySelector('b').append(a);return l}));
 if(up[0]){const m=up[0],live=+m.t<=now(),b=el('a','btn ink',live?'Follow live':'Match preview');b.href=live?'#live':'#preview';$('nextin').append(el('p','cd',live?'On now':'Next match'),el('h2','',m.h?'Villa v '+m.o:m.o+' v Villa'),el('p','',fmt(m.t,{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+', '+m.c),b)}
 // board
-const C=['Match day','Transfers','Tactics','Women\'s team','Players','History','Off topic'];
-$('cat').append(...C.map(c=>el('option','',c)));
-let tab='All',db=null,me=null,nm='',pics=[],owner=false,write=false,posts=[],replies=[],ups=[],preds=[];
-['All',...C].forEach(c=>{const b=el('button','',c);b.type='button';b.setAttribute('aria-pressed',c===tab);b.onclick=()=>{tab=c;for(const x of $('tabs').children)x.setAttribute('aria-pressed',x===b);draw()};$('tabs').append(b)});
-[['Match day','Who has been Villa\'s best player this season?'],['Transfers','Who should we sign in January?'],['History','What was your first match at Villa Park?']].forEach(([c,q])=>{const b=el('button','quiet',q);b.type='button';b.onclick=()=>{$('cat').value=c;$('title').value=q;$('title').dispatchEvent(new Event('input',{bubbles:true}));if(nm)$('body').focus();else location.hash='account'};$('starters').append(b)});
+let ready=false,reposts=[],db=null,me=null,nm='',pics=[],owner=false,write=false,posts=[],replies=[],ups=[],preds=[];
 const uid=()=>now().toString(36)+Math.random().toString(36).slice(2,8);
 const ago=t=>{const m=Math.max(0,Math.round((now()-t)/6e4));return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':fmt(new Date(t),{day:'numeric',month:'short',year:'numeric'})};
 const str=v=>typeof v==='string'?v:'';
@@ -86,26 +83,8 @@ const mod=(x,path)=>{const w=el('span','row');w.style.marginTop='0';const b=(t,g
  if(owner&&x.u!==me)b('Ban',k=>{if(k.textContent!=='Tap again to ban'){k.textContent='Tap again to ban';setTimeout(()=>k.isConnected&&(k.textContent='Ban'),4000);return}act(k,{do:'ban',path})});
  if(!owner&&x.u!==me)b('Report',async k=>{k.disabled=true;try{await call('report',{path});k.textContent='Reported'}catch(e){k.disabled=false;k.textContent=e.message}});return w};
 const act=async(k,d)=>{k.disabled=true;try{await call('admin',d);await poll()}catch(e){k.disabled=false;k.textContent=e.message}};
-const mine=x=>owner||(me&&x.u===me),els=new Map();
-function make(p){
- const a=el('article','topic'),meta=el('p','small'),h=el('h3','',str(p.title)),tx=el('p','text',str(p.body)),r=el('div','row'),u=el('button','quiet'),q=el('button','quiet'),x=el('button','quiet','Delete'),box=el('div'),list=el('div'),f=el('form'),ta=el('textarea'),s=el('button','','Reply'),n=el('p','small');
- u.type=q.type='button';box.hidden=true;q.setAttribute('aria-expanded','false');q.onclick=()=>{box.hidden=!box.hidden;q.setAttribute('aria-expanded',!box.hidden)};
- u.onclick=async()=>{if(!me)return;const d=db.doc('ups/'+p.id+'_'+me),on=ups.some(v=>v.p===p.id&&v.u===me);u.disabled=true;try{on?await d.delete():await d.set({p:p.id,u:me})}catch{n.textContent=fail;box.hidden=false}u.disabled=false};
- del(x,async()=>{await db.doc('posts/'+p.id).delete()});
- ta.rows=2;ta.maxLength=1000;ta.required=true;ta.setAttribute('aria-label','Your reply');ta.placeholder='Write a reply';
- f.append(ta,s,n);f.onsubmit=async e=>{e.preventDefault();const b=ta.value.trim();if(!b)return;s.disabled=true;try{await db.doc('replies/'+uid()).set({p:p.id,body:b});ta.value='';n.textContent=waiting?'Sent. It will show once the site owner approves it.':''}catch{n.textContent=fail}s.disabled=false};
- const md=el('span','row');r.append(u,q,x,md);box.append(list,f);a.append(meta,h,tx,r,box);return{a,meta,u,q,x,list,f,md}}
-function draw(){
- const s=$('find').value.trim().toLowerCase(),seen=new Set(),show=posts.filter(p=>(tab==='All'||p.cat===tab)&&(!s||(str(p.title)+str(p.body)).toLowerCase().includes(s)));
- show.forEach((p,i)=>{seen.add(p.id);let e=els.get(p.id);if(!e){e=make(p);els.set(p.id,e)}
-  const rs=replies.filter(r=>r.p===p.id),us=ups.filter(v=>v.p===p.id);
-  e.meta.textContent=str(p.cat)+', by '+str(p.by)+', '+ago(+p.t);e.u.textContent='Up the Villa '+us.length;e.u.setAttribute('aria-pressed',us.some(v=>v.u===me));e.u.disabled=!write;e.q.textContent=rs.length?rs.length+(rs.length===1?' reply':' replies'):'Reply';e.x.hidden=!mine(p);e.f.hidden=!write;{const g=[p.wait,owner,me,p.u].join();if(e.g!==g){e.g=g;e.md.replaceChildren(mod(p,'posts/'+p.id))}}
-  const k=rs.map(r=>r.id+r.wait).join()+owner+me;if(e.k!==k){e.k=k;e.list.replaceChildren(...rs.map(r=>{const d=el('div','reply');d.append(el('p','small',str(r.by)+', '+ago(+r.t)),el('p','text',str(r.body)));if(mine(r)){const b=el('button','quiet','Delete');del(b,()=>db.doc('replies/'+r.id).delete());d.append(b)}d.append(mod(r,'replies/'+r.id));return d}))}
-  if($('topics').children[i]!==e.a)$('topics').insertBefore(e.a,$('topics').children[i]||null)});
- for(const[id,e]of els)if(!seen.has(id)){e.a.remove();if(!posts.some(p=>p.id===id))els.delete(id)}
- $('empty').hidden=posts.length>0;$('none').hidden=!posts.length||show.length>0}
-$('find').oninput=draw;
-$('post').onsubmit=async e=>{e.preventDefault();const g=i=>$(i).value.trim();if(!g('title')||!g('body'))return;$('send').disabled=true;try{await db.doc('posts/'+uid()).set({title:g('title'),body:g('body'),cat:$('cat').value});for(const i of['title','body']){$(i).value='';$(i).dispatchEvent(new Event('input',{bubbles:true}))}$('msg').textContent=waiting?'Sent. It will show once the site owner approves it.':'Posted.'}catch{$('msg').textContent=fail}$('send').disabled=false};
+const mine=x=>owner||(me&&x.u===me);
+const draw=()=>feed?.draw();
 // predictions, league tables and votes. X is what the server last sent.
 let X=null,past=null,tryX=0;const day=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/London'}),NUM=Object.fromEntries(S.map(p=>[p.n,p]));
 const nextUp=F.filter(m=>+m.t>now()).slice(0,3),pf=nextUp.map(m=>{const H=m.h?'Villa':m.o,A=m.h?m.o:'Villa',f=el('form','pf'),i=n=>{const x=el('input');x.type='number';x.inputMode='numeric';x.min=0;x.max=20;x.required=true;x.setAttribute('aria-label',n+' goals');return x},a=i(H),b=i(A),g=el('div','pg'),s=el('button','','Save'),n=el('p','small'),l=el('p','small');n.setAttribute('role','status');
@@ -207,7 +186,7 @@ $('cf').onsubmit=async e=>{e.preventDefault();const body=$('cb').value.trim();if
 $('of').onsubmit=async e=>{e.preventDefault();const t=$('o4').value.trim(),m=$('o3').value.trim();try{const n=parseInt(m),ck=isNaN(n)||m===str(L.min)?{}:{cs:n*60,ca:now()};await db.doc('live/current').update({...ck,gv:+$('o1').value,go:+$('o2').value,min:m,status:$('o5').value,t:now(),...(t?{ev:[...(L.ev||[]),{m,t}]}:{})});$('o4').value='';$('om').textContent='Saved.'}catch{$('om').textContent='That didn\'t save. Try again.'}};
 setInterval(()=>{if(L||nx)drawL()},60000);
 let msgs=[];$('kf').onsubmit=async e=>{e.preventDefault();$('kb').disabled=true;try{await call('contact',{kind:$('kk').value,body:$('kt').value,reply:$('kr').value.trim(),site:$('kw').value});$('kf').reset();$('km').textContent='Sent. The site owner will read it.'}catch(x){$('km').textContent=x.message}$('kb').disabled=false};
-const paint=m=>{me=m.id||'anon';msgs=m.msgs||[];nm=m.name||'';owner=m.owner;write=!!m.id;for(const x of document.querySelectorAll('[data-in]'))x.hidden=!write;for(const x of document.querySelectorAll('[data-out]'))x.hidden=write;for(const x of document.querySelectorAll('.who'))x.textContent=write?'Posting as '+nm+'.':'';$('nu').textContent=nm||'Sign in';$('mine').hidden=!m.acc;$('ah').textContent=m.acc?nm:'Join in';if(m.owner&&!m.acc)$('ah').textContent='Signed in as the owner';for(const i of['send','cs'])$(i).disabled=!write};
+const paint=m=>{me=m.id||'anon';msgs=m.msgs||[];nm=m.name||'';owner=m.owner;write=!!m.id;for(const x of document.querySelectorAll('[data-in]'))x.hidden=!write;for(const x of document.querySelectorAll('[data-out]'))x.hidden=write;for(const x of document.querySelectorAll('.who'))x.textContent=write?'Posting as '+nm+'.':'';$('nu').textContent=nm||'Sign in';$('mine').hidden=!m.acc;$('ah').textContent=m.acc?nm:'Join in';if(m.owner&&!m.acc)$('ah').textContent='Signed in as the owner';$('cs').disabled=!write};
 let last='';onMe=m=>{const k=JSON.stringify(m);if(k!==last){last=k;paint(m);draw();drawC();drawPics();drawP();drawX()}gate()};
 // accounts
 let mode='signup';const T={signup:['Create account','Free, with no email needed. Your username shows on everything you post.'],signin:['Sign in','Welcome back.'],reset:['Set new password','Use the recovery code you saved when you joined. This signs you out everywhere else.']};
@@ -237,21 +216,22 @@ $('lo').onclick=async()=>{await call('logout',{}).catch(()=>{});rev='';await pol
 $('ocb').onclick=async e=>{e.target.disabled=true;$('ock').textContent='Checking…';try{$('ock').textContent=(await call('admin',{do:'check'})).text}catch(x){$('ock').textContent=x.message}e.target.disabled=false};
 // connect
 (async()=>{
- const off='The board isn\'t available here. Check your connection and reload.',st=$('status');
+ const off='The chat isn\'t available here. Check your connection and reload.',st=$('status');st.hidden=false;
  const timer=setTimeout(()=>st.textContent=off,10000);
  try{db=await use('db');const user=await use('user');
   if(!db){clearTimeout(timer);st.textContent=off;$('lwait').textContent='Check your connection and reload.';return}
   if(user){onMe(first?.me||{id:null,name:null,acc:false,owner:false})}
-  const sub=(q,f)=>q.onSnapshot(s=>{clearTimeout(timer);f(s.docs.map(d=>({...d.data(),id:d.id})));st.textContent='Newest topics first. Anyone can read what you post.';draw();drawP();gate()},()=>{clearTimeout(timer);st.textContent=off});
+  const sub=(q,f)=>q.onSnapshot(s=>{clearTimeout(timer);f(s.docs.map(d=>({...d.data(),id:d.id})));st.hidden=true;ready=true;draw();drawP();gate()},()=>{clearTimeout(timer);st.hidden=false;st.textContent=off});
+  feed=social({call,poll,db,uid,now,ago,mod,del,fmt,fail:()=>fail,waiting:()=>waiting,data:()=>({ready,posts,replies,ups,reposts,me,nm,owner,write,fol,fc,league:[...(X?.league||[]),...(X?.mine?[{...X.mine,name:nm}]:[])],live:L&&['live','ht'].includes(L.status)?$('lh').textContent+' '+$('lsc').textContent+' '+$('la').textContent:''})});
   onDocs=loadX;loadX();setInterval(()=>document.hidden||loadX(),3e5);
- gate();if(location.hash.startsWith('#past-'))route();
+ gate();if(/^#(past|post|tag|fan)-/.test(location.hash))route();
   db.doc('live/ball').onSnapshot(s=>{B=s.exists?s.data():null;drawB()},()=>{});
   db.doc('live/current').onSnapshot(s=>{L=s.exists?s.data():null;drawL();drawC()},()=>$('lwait').textContent='The live match couldn\'t load.');
   sub(db.collection('chat').orderBy('t','desc').limit(200),d=>{chat=d.reverse();drawC()});
   sub(db.collection('posts').orderBy('t','desc').limit(100),d=>posts=d);
   sub(db.collection('replies').orderBy('t','desc').limit(500),d=>replies=d.reverse());
-  sub(db.collection('pics'),d=>{pics=d;drawPics()});sub(db.collection('ups'),d=>ups=d);sub(db.collection('predictions'),d=>preds=d);
- }catch{clearTimeout(timer);st.textContent=off}
+  sub(db.collection('pics'),d=>{pics=d;drawPics()});sub(db.collection('ups'),d=>ups=d);sub(db.collection('reposts'),d=>reposts=d);sub(db.collection('predictions'),d=>preds=d);
+ }catch(e){console.error(e);clearTimeout(timer);st.hidden=false;st.textContent=off}
 })();
 
 // installing as an app

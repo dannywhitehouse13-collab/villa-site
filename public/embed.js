@@ -12,3 +12,5 @@ export function link(raw) {
   const s = Object.keys(SITES).find(k => h === k || h.endsWith('.' + k));
   return s && p.length > 1 ? { site: SITES[s], kind: 'link', url: u.origin + p + (h.endsWith('facebook.com') ? u.search : '') } : null;
 }
+// How long a post is. A web address counts as 23 characters, however long it is.
+export const MAX = 280, size = t => [...String(t).replace(/https?:\/\/\S+/g, 'x'.repeat(23))].length;
