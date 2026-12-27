@@ -133,7 +133,7 @@ function drawM(){const m=L?.mo||{},k=Object.keys(m).map(Number).sort((a,b)=>a-b)
 {const b=$('look'),root=document.documentElement,set=()=>{const d=root.dataset.look==='dark';b.setAttribute('aria-label',d?'Switch to light mode':'Switch to dark mode');b.title=d?'Light mode':'Dark mode';document.querySelector('meta[name=theme-color]').content=d?'#09090b':'#1c030d'};
 b.onclick=()=>{const d=root.dataset.look!=='dark';if(d)root.dataset.look='dark';else delete root.dataset.look;try{localStorage.setItem('look',d?'dark':'light')}catch{}set()};set()}
 const drawX=()=>{drawS();drawLB();drawT();drawV();drawPv()};
-async function loadX(){try{const r=await fetch('/api/extra');if(!r.ok)throw 0;X=await r.json()}catch{X??={}}for(const m of R){const k=X.recap?.[m.date||day(m.t)];if(k&&!m.goals){m.goals=k.goals;m.st=k.st||[];m.v||=k.v;if(past===m){past=null;openPast?.(m.id)}}}drawX();if(!X.tables?.pl||!X.tables.cl){clearTimeout(tryX);tryX=setTimeout(loadX,2e4)}}
+async function loadX(){try{const r=await fetch('/api/extra');if(!r.ok)throw 0;X=await r.json()}catch{X??={}}for(const m of R){const k=X.recap?.[m.date||day(m.t)];if(k&&!m.goals){m.goals=k.goals;m.st=k.st||[];m.v||=k.v;if(past===m){past=null;openPast?.(m.id)}}}drawX();draw();if(!X.tables?.pl||!X.tables.cl){clearTimeout(tryX);tryX=setTimeout(loadX,2e4)}}
 
 // live match
 let L=null,chat=[];
@@ -223,7 +223,7 @@ $('ocb').onclick=async e=>{e.target.disabled=true;$('ock').textContent='Checking
   if(user){onMe(first?.me||{id:null,name:null,acc:false,owner:false})}
   const sub=(q,f)=>q.onSnapshot(s=>{clearTimeout(timer);f(s.docs.map(d=>({...d.data(),id:d.id})));st.hidden=true;ready=true;draw();drawP();gate()},()=>{clearTimeout(timer);st.hidden=false;st.textContent=off});
   // things from the site that Villa chat can suggest, all from real match and squad data
-  const site=()=>{const o=[],q=X?.poll,r=R[0],v=X?.tables?.pl?.rows?.find(r=>r.v),A=S.filter(p=>p.m>=300),p=A.length?A[Math.floor(now()/864e5)%A.length]:null,ord=n=>n+(['th','st','nd','rd'][n%100>10&&n%100<14?0:n%10]||'th'),n1=(n,w)=>n+' '+w+(n===1?'':'s');
+  const site=()=>{if(!X)return[];const o=[],q=X?.poll,r=R[0],v=X?.tables?.pl?.rows?.find(r=>r.v),A=S.filter(p=>p.m>=300),p=A.length?A[Math.floor(now()/864e5)%A.length]:null,ord=n=>n+(['th','st','nd','rd'][n%100>10&&n%100<14?0:n%10]||'th'),n1=(n,w)=>n+' '+w+(n===1?'':'s');
    if(nx&&+nx.t>now()){const mine=preds.find(p=>p.m===nx.id&&p.u===me);o.push({k:'next',text:'Next up for Villa',title:nx.h?'Villa v '+nx.o:nx.o+' v Villa',sub:fmt(nx.t,{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+', '+nx.c,btn:mine?'See the match preview':'Predict the score',href:mine?'#preview':'#predict'})}
    if(q?.open&&!q.mine&&r)o.push({k:'vote',text:'Who was Villa\'s player of the match?',title:'Vote now',sub:(r.h?'Villa v '+r.o:r.o+' v Villa'),btn:'Vote',href:'#past-'+r.id});
    if(p)o.push({k:'man',text:'Player to watch',art:shirt(p),title:p.name,sub:p.p==='Goalkeeper'?n1(p.ap,'league game')+' this season':n1(p.g,'goal')+' and '+n1(p.a,'assist')+' in '+n1(p.ap,'league game'),btn:'See his page',href:'#player-'+p.id});
