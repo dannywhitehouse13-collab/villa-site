@@ -58,7 +58,6 @@ export async function extra(db, kv, me, now) {
     const votes = {}; for (const r of v.results) (votes[r.m] ??= {})[r.n] = r.c;
     memo = { k, db, votes, league: table(p.results.map(r => ({ ...JSON.parse(r.data), u: r.u, name: r.name })), res) };
   }
-  out.run = res.filter(r => r.c === 'Premier League').slice(-20).map(r => ({ t: r.t, o: r.o, g: r.g }));
   out.league = memo.league.slice(0, 50).map(({ u, ...e }) => ({ ...e, ...(u === me.u ? { me: 1 } : {}) }));
   const mine = memo.league.find(e => e.u === me.u); if (mine) out.mine = { pos: mine.pos, pts: mine.pts, ex: mine.ex, n: mine.n };
   out.players = memo.league.length;

@@ -74,6 +74,3 @@ export const MATCHES = [
   goals: [['77', 'Deniz Gül (Galatasaray)']], st: [[54, 46], [3, 9], [0, 2], [1, 5]],
   links: [[AV + 'november/25/gallery-champions-league-action-in-istanbul/', 'Champions League action in Istanbul: gallery']] }
 ];
-
-// Shirt colours for the dark look: words in the club's name, body, sleeves.
-export const KITS = [['villa', '#a02460', '#a5d8ff'], ['liverpool', '#d5232f', '#d5232f'], ['leeds', '#eef1f6', '#cfd6e2'], ['bournemouth', '#c8202f', '#1d1d22'], ['everton', '#1f4fb5', '#1f4fb5'], ['bristol', '#d5232f', '#ffffff'], ['manchester united', '#cf1f2b', '#cf1f2b'], ['manchester city', '#7cc0ee', '#7cc0ee'], ['dortmund', '#f6d51f', '#1d1d22'], ['fulham', '#f3f4f7', '#1d1d22'], ['slavia', '#d5232f', '#f3f4f7'], ['ipswich', '#2a5bd0', '#f3f4f7'], ['sunderland', '#d5232f', '#f3f4f7'], ['chelsea', '#1c4fc4', '#1c4fc4'], ['coventry', '#7cc4ee', '#7cc4ee'], ['paris', '#1d2c5a', '#d5232f'], ['palace', '#2350b8', '#d5232f'], ['galatasaray', '#f3a01c', '#b01c2e'], ['arsenal', '#d5232f', '#f3f4f7'], ['tottenham', '#f3f4f7', '#1d2c5a'], ['newcastle', '#f3f4f7', '#1d1d22'], ['brighton', '#2166c9', '#f3f4f7'], ['brentford', '#d5232f', '#f3f4f7'], ['forest', '#d5232f', '#d5232f'], ['hull', '#f3a01c', '#1d1d22']];
