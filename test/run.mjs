@@ -33,7 +33,7 @@ assert.equal((await A('write', pic('q1', 'https://twitter.com/AstonVilla/status/
 assert.equal((await B('state')).docs.pics[0].url, 'https://x.com/AstonVilla/status/123456789');
 assert.equal((await B('write', pic('q2', 'https://www.instagram.com/p/ABCdef123/?x=1'))).wait, true);
 assert.equal((await jar()('report', { path: 'posts/p1' }, { 'x-test-ip': '2' })).s, 200);
-assert.equal((await W('state')).docs.posts.find(p => p.id === 'p1').rep, 1, 'the owner sees the first report'); assert.ok(!('rep' in (await B('state')).docs.posts.find(p => p.id === 'p1')), 'nobody else does');
+assert.equal((await W('state')).docs.posts.find(p => p.id === 'p1').rep, 1, 'the owner sees the first report'); assert.ok(!('rep' in (await B('state')).docs.posts.find(p => p.id === 'p1')), 'nobody else does'); assert.equal((await B('state')).docs.posts.find(p => p.id === 'p1').low, 1, 'a reported post is not recommended');
 for (const ip of ['2', '3', '4']) await jar()('report', { path: 'posts/p1' }, { 'x-test-ip': ip });
 assert.ok(!(await B('state')).docs.posts.some(p => p.id === 'p1'), 'three reports hide a post');
 // signing in, forgotten passwords, closing an account

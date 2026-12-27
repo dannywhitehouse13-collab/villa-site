@@ -11,7 +11,7 @@ function poll(){return busyP??=(async()=>{try{const r=await fetch('/api/state?r=
 const put=async(op,path,data)=>{try{const r=await call('write',{op,path,data});waiting=!!r.wait}catch(e){onFail(e.message);throw e}await poll()};
 const coll=k=>({orderBy(){return this},limit(){return this},onSnapshot(f,err){subs.push({k,f,err});if(docs[k])f(snapOf(k))}});
 const use=async n=>n==='db'?{collection:coll,doc:p=>({set:d=>put('set',p,d),update:d=>put('update',p,d),delete:()=>put('delete',p),onSnapshot(f,err){const k=p.split('/')[1];subs.push({k,f,err,one:true});f(oneOf(k))}})}:{id:async()=>first?.me.id||'anon',isOwner:async()=>!!first?.me.owner,can:async()=>true,canEdit:async()=>!!first?.me.owner};
-{let last=Date.now();setInterval(()=>{if(document.hidden)return;const live=location.hash==='#live'&&cur.current?.status==='live',gap=live?5000:/^#(board|post-|tag-|fan-)/.test(location.hash)?15000:45000;if(Date.now()-last>=gap){last=Date.now();poll()}},1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})}
+{let last=Date.now();setInterval(()=>{if(document.hidden)return;const live=location.hash==='#live'&&cur.current?.status==='live',gap=live?5000:/^#(board|explore|alerts|post-|tag-|fan-)/.test(location.hash)?15000:45000;if(Date.now()-last>=gap){last=Date.now();poll()}},1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()})}
 
 const $=i=>document.getElementById(i),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
 const S=SQUAD.map(([id,n,name,s,p,age,nat,h,from,ap,m,g,a,x,r,t,pa,bio])=>({id,n,name,s,p,age,nat,h,from,ap,m,g,a,x,r,t,pa,bio}));
@@ -53,7 +53,7 @@ $('pbox').innerHTML=`<a class="back" href="#squad">All players</a><div class="ph
 <div class="pn"><a class="btn" href="#player-${a.id}" aria-label="Previous player, ${a.name}">${a.s}</a><a class="btn" href="#player-${b.id}" aria-label="Next player, ${b.name}">${b.s}</a></div>`;
 $('talk').onclick=()=>feed?.compose('How has '+p.s+' played this season? ')}
 let feed=null;function route(){let h=location.hash.slice(1),v=h,y=0;{const o=feed?.open(h);if(o!=null){v='board';y=o}}if(h.startsWith('player-')&&P[h.slice(7)]){player(P[h.slice(7)]);v='player'}if(h.startsWith('past-')&&typeof openPast==='function'&&openPast(h.slice(5)))v='past';if(!['home','live','match','squad','player','board','fixtures','table','predict','preview','app','past','account','rules','owner'].includes(v))v='home';for(const s of document.querySelectorAll('main>.v'))s.hidden=s.id!=='v-'+v;for(const a of document.querySelectorAll('nav a')){const on=a.hash==='#'+(v==='player'?'squad':v==='past'||v==='preview'?'fixtures':v==='predict'?'board':v);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}scrollTo(0,y)}
-let openPast=null;addEventListener('hashchange',route);if(!/^#(past|post|tag|fan)-/.test(location.hash))route();
+let openPast=null;addEventListener('hashchange',route);if(!/^#((past|post|tag|fan)-|explore$|alerts$)/.test(location.hash))route();
 // Merge in fixtures and results from the live data service, when it's connected
 const first=await poll();
 // matches: id, UTC kick-off, opponent, home?, competition
@@ -216,15 +216,22 @@ $('lo').onclick=async()=>{await call('logout',{}).catch(()=>{});rev='';await pol
 $('ocb').onclick=async e=>{e.target.disabled=true;$('ock').textContent='Checking…';try{$('ock').textContent=(await call('admin',{do:'check'})).text}catch(x){$('ock').textContent=x.message}e.target.disabled=false};
 // connect
 (async()=>{
- const off='The chat isn\'t available here. Check your connection and reload.',st=$('status');st.hidden=false;
+ const off='The chat isn\'t available here. Check your connection and reload.',st=$('status');
  const timer=setTimeout(()=>st.textContent=off,10000);
  try{db=await use('db');const user=await use('user');
   if(!db){clearTimeout(timer);st.textContent=off;$('lwait').textContent='Check your connection and reload.';return}
   if(user){onMe(first?.me||{id:null,name:null,acc:false,owner:false})}
   const sub=(q,f)=>q.onSnapshot(s=>{clearTimeout(timer);f(s.docs.map(d=>({...d.data(),id:d.id})));st.hidden=true;ready=true;draw();drawP();gate()},()=>{clearTimeout(timer);st.hidden=false;st.textContent=off});
-  feed=social({call,poll,db,uid,now,ago,mod,del,fmt,fail:()=>fail,waiting:()=>waiting,data:()=>({ready,posts,replies,ups,reposts,me,nm,owner,write,fol,fc,league:[...(X?.league||[]),...(X?.mine?[{...X.mine,name:nm}]:[])],live:L&&['live','ht'].includes(L.status)?$('lh').textContent+' '+$('lsc').textContent+' '+$('la').textContent:''})});
+  // things from the site that Villa chat can suggest, all from real match and squad data
+  const site=()=>{const o=[],q=X?.poll,r=R[0],v=X?.tables?.pl?.rows?.find(r=>r.v),A=S.filter(p=>p.m>=300),p=A.length?A[Math.floor(now()/864e5)%A.length]:null,ord=n=>n+(['th','st','nd','rd'][n%100>10&&n%100<14?0:n%10]||'th'),n1=(n,w)=>n+' '+w+(n===1?'':'s');
+   if(nx&&+nx.t>now()){const mine=preds.find(p=>p.m===nx.id&&p.u===me);o.push({k:'next',text:'Next up for Villa',title:nx.h?'Villa v '+nx.o:nx.o+' v Villa',sub:fmt(nx.t,{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+', '+nx.c,btn:mine?'See the match preview':'Predict the score',href:mine?'#preview':'#predict'})}
+   if(q?.open&&!q.mine&&r)o.push({k:'vote',text:'Who was Villa\'s player of the match?',title:'Vote now',sub:(r.h?'Villa v '+r.o:r.o+' v Villa'),btn:'Vote',href:'#past-'+r.id});
+   if(p)o.push({k:'man',text:'Player to watch',art:shirt(p),title:p.name,sub:p.p==='Goalkeeper'?n1(p.ap,'league game')+' this season':n1(p.g,'goal')+' and '+n1(p.a,'assist')+' in '+n1(p.ap,'league game'),btn:'See his page',href:'#player-'+p.id});
+   if(r)o.push({k:'last',text:'Last time out',title:(r.h?'Villa '+r.s+' '+r.o:r.o+' '+r.s.split('–').reverse().join('–')+' Villa'),sub:r.c,btn:'Look back at the match',href:'#past-'+r.id});
+   if(v)o.push({k:'tab',text:'How the table looks',title:'Villa are '+ord(v.p)+' in the Premier League',sub:n1(v.pts,'point'),btn:'See the full table',href:'#table'});return o};
+  feed=social({site,call,poll,db,uid,now,ago,mod,del,fmt,fail:()=>fail,waiting:()=>waiting,data:()=>({ready,posts,replies,ups,reposts,me,nm,owner,write,fol,fc,league:[...(X?.league||[]),...(X?.mine?[{...X.mine,name:nm}]:[])],live:L&&['live','ht'].includes(L.status)?$('lh').textContent+' '+$('lsc').textContent+' '+$('la').textContent:''})});
   onDocs=loadX;loadX();setInterval(()=>document.hidden||loadX(),3e5);
- gate();if(/^#(past|post|tag|fan)-/.test(location.hash))route();
+ gate();if(/^#((past|post|tag|fan)-|explore$|alerts$)/.test(location.hash))route();
   db.doc('live/ball').onSnapshot(s=>{B=s.exists?s.data():null;drawB()},()=>{});
   db.doc('live/current').onSnapshot(s=>{L=s.exists?s.data():null;drawL();drawC()},()=>$('lwait').textContent='The live match couldn\'t load.');
   sub(db.collection('chat').orderBy('t','desc').limit(200),d=>{chat=d.reverse();drawC()});

@@ -59,12 +59,13 @@ async function state(req, env, ctx, url) {
     const f = (await env.DB.prepare("SELECT substr(path, 9, instr(path, '_') - 9) f, COUNT(*) c FROM docs WHERE col = 'follows' GROUP BY f").all()).results;
     cache = { rev: k.rev.n, rows: q.flatMap(r => r.results), fc: Object.fromEntries(f.map(r => [r.f, r.c])) };
   }
-  const rep = me.owner ? Object.fromEntries((await env.DB.prepare('SELECT path, COUNT(*) c FROM reports GROUP BY path').all()).results.map(r => [r.path, r.c])) : {};
+  // The owner sees how many reports. Everyone else only gets low, which keeps a reported post out of recommendations until it's checked.
+  const rep = Object.fromEntries((await env.DB.prepare('SELECT path, COUNT(*) c FROM reports GROUP BY path').all()).results.map(r => [r.path, r.c]));
   out.fc = cache.fc; // follower numbers are public, who follows whom isn't
   out.fol = me.acc ? (await env.DB.prepare("SELECT substr(path, 9, instr(path, '_') - 9) f FROM docs WHERE col = 'follows' AND u = ?").bind(me.u).all()).results.map(r => r.f) : [];
   out.docs = Object.fromEntries(Object.keys(LISTS).map(c => [c, []]));
   for (const r of cache.rows) if (r.st === 1 || me.owner || (me.u && r.u === me.u && r.st === 0))
-    out.docs[r.col].push({ ...JSON.parse(r.data), id: r.path.split('/')[1], u: r.u, t: r.t, ...(r.st !== 1 ? { wait: r.st } : {}), ...(rep[r.path] ? { rep: rep[r.path] } : {}) });
+    out.docs[r.col].push({ ...JSON.parse(r.data), id: r.path.split('/')[1], u: r.u, t: r.t, ...(r.st !== 1 ? { wait: r.st } : {}), ...(rep[r.path] ? { low: 1, ...(me.owner ? { rep: rep[r.path] } : {}) } : {}) });
   return json(out);
 }
 
