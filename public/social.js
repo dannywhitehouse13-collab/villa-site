@@ -13,6 +13,7 @@ const ICON = {
   find: 'M10.500 17.500a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM15.500 15.500l5 5',
   bell: 'M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 1.500h-15zM10 20.500h4',
   me: 'M12 11.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c0-4 3.300-6 7.500-6s7.500 2 7.500 6',
+  shield: 'M12 3l7.500 2.800v5.700c0 4.600-3.200 7.800-7.500 9.500-4.300-1.700-7.500-4.900-7.500-9.500V5.800zM9 12l2.200 2.200L15.200 10',
   more: 'M5.500 12h.01M12 12h.01M18.500 12h.01'
 };
 const icon = k => { const N = 'http://www.w3.org/2000/svg', s = document.createElementNS(N, 'svg'), p = document.createElementNS(N, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); if (k === 'more') s.setAttribute('class', 'dots'); p.setAttribute('d', ICON[k]); s.append(p); return s; };
@@ -54,13 +55,13 @@ export function social(c) {
     const a = el('article', 'post'), side = el('a', 'avl'), main = el('div', 'pm'), top = el('div', 'pt'), time = el('a', 'tm'), re = el('p', 'rp'), to = el('p', 'small to'), tx = el('p', 'text'), bar = el('div', 'pb'), menu = el('div', 'menu'), note = el('p', 'small nt2'), more = el('button', 'ic mr');
     const col = reply ? 'replies' : 'posts', path = col + '/' + p.id, B = (k, label) => { const b = el('button', 'ic ' + (k === 'reply' ? 'rpl' : k)); b.type = 'button'; b.setAttribute('aria-label', label); const n = el('span'); b.append(icon(k), n); b.n = n; bar.append(b); return b; };
     side.href = fanUrl(str(p.by)); side.tabIndex = -1; side.setAttribute('aria-hidden', 'true'); side.append(face(str(p.by)));
-    time.href = '#post-' + (reply ? p.p : p.id); top.append(nameLink(p)); if (p.u === 'owner') top.append(el('span', 'own2', 'Runs the site')); top.append(time);
+    time.href = '#post-' + (reply ? p.p : p.id); top.append(nameLink(p)); if (p.u === 'owner') top.append(el('span', 'own2', 'Owner')); top.append(time);
     more.type = 'button'; more.setAttribute('aria-label', 'More options'); more.append(icon('more')); top.append(more); tx.append(...rich(str(p.body)));
     note.setAttribute('role', 'status'); main.append(re, top, to, tx, bar, note, menu); a.append(side, main);
     const rb = B('reply', 'Reply'), pb = reply ? null : B('re', 'Repost'), lb = B('like', 'Like'), sb = B('share', 'Share');
     const flip = (b, col, list) => async () => { const d = D(); if (!d.write) { location.hash = 'account'; return; } const on = d[list].some(v => v.p === p.id && v.u === d.me), was = b.n.textContent; b.disabled = true; b.setAttribute('aria-pressed', !on); b.n.textContent = Math.max(0, (+was || 0) + (on ? -1 : 1)) || ''; note.textContent = ''; const r = db.doc(col + '/' + p.id + '_x'); try { on ? await r.delete() : await r.set({ p: p.id }); } catch { b.setAttribute('aria-pressed', on); b.n.textContent = was; note.textContent = c.fail(); } b.disabled = false; draw(); };
     lb.onclick = flip(lb, 'ups', 'ups'); if (pb) pb.onclick = flip(pb, 'reposts', 'reposts');
-    rb.onclick = () => { const d = D(); if (!d.write) { location.hash = 'account'; return; } const id = reply ? p.p : p.id; const go = () => { const t = $('rt'); if (reply && p.u !== d.me && !t.value.trim() && p.u !== 'owner') t.value = '@' + str(p.by) + ' '; t.focus(); t.dispatchEvent(new Event('input')); }; if (view.v === 'post' && view.id === id) go(); else { location.hash = 'post-' + id; setTimeout(go, 60); } };
+    rb.onclick = () => { const d = D(); if (!d.write) { location.hash = 'account'; return; } const id = reply ? p.p : p.id; const go = () => { const t = $('rt'); if (reply && p.u !== d.me && !t.value.trim() && !/\s/.test(str(p.by))) t.value = '@' + str(p.by) + ' '; t.focus(); t.dispatchEvent(new Event('input')); }; if (view.v === 'post' && view.id === id) go(); else { location.hash = 'post-' + id; setTimeout(go, 60); } };
     sb.onclick = async () => { const url = location.origin + '/#post-' + (reply ? p.p : p.id); try { if (navigator.share) await navigator.share({ title: 'Claret and Blue Corner', url }); else { await navigator.clipboard.writeText(url); note.textContent = 'Link copied.'; } } catch (e) { if (e.name !== 'AbortError') note.textContent = url; } };
     more.onclick = () => { open.has(p.id) ? open.delete(p.id) : open.add(p.id); draw(); };
     a.onclick = e => { if (reply || (view.v === 'post' && view.id === p.id) || e.target.closest('a,button,textarea') || String(getSelection())) return; location.hash = 'post-' + p.id; };
@@ -72,11 +73,11 @@ export function social(c) {
     set(e.lb, us, 'Like'); set(e.pb, rs, 'Repost'); e.rb.n.textContent = x.reply ? '' : n || ''; e.rb.setAttribute('aria-label', 'Reply' + (n ? ', ' + n : ''));
     e.time.textContent = short(+p.t); e.time.title = fmt(new Date(+p.t), { dateStyle: 'medium', timeStyle: 'short' }); e.re.textContent = opt.by ? opt.by + ' reposted' : opt.why || ''; e.re.hidden = !(opt.by || opt.why); e.to.textContent = opt.to ? 'Replying to ' + opt.to : ''; e.to.hidden = !opt.to;
     e.a.classList.toggle('one', !!opt.one);
-    const o = open.has(p.id), flag = p.wait !== undefined || (d.owner && p.rep), g = [o, flag, p.wait, p.rep, d.owner, d.me, d.fol.has(p.u)].join();
+    const o = open.has(p.id), flag = p.wait !== undefined || (d.owner && p.rep), g = [o, flag, p.wait, p.rep, p.why, p.lock, d.info.pin === p.id, d.owner, d.me, d.fol.has(p.u)].join();
     e.more.setAttribute('aria-expanded', o);
     if (e.g !== g) { e.g = g; e.menu.hidden = !(o || flag); const w = el('div', 'row');
-      if (o && d.write && p.u !== d.me && p.u !== 'owner') { const b = followBtn(p.u, str(p.by)); b.textContent = (d.fol.has(p.u) ? 'Unfollow ' : 'Follow ') + str(p.by); w.append(b); }
-      if (d.owner || p.u === d.me) { if (o) { const b = el('button', 'quiet', 'Delete'); del(b, async () => { await db.doc(e.path).delete(); if (view.v === 'post' && view.id === p.id) location.hash = 'board'; }); w.append(b); } }
+      if (o && d.write && p.u !== d.me) { const b = followBtn(p.u, str(p.by)); b.textContent = (d.fol.has(p.u) ? 'Unfollow ' : 'Follow ') + str(p.by); w.append(b); }
+      if (p.u === d.me) { if (o) { const b = el('button', 'quiet', 'Delete'); del(b, async () => { await db.doc(e.path).delete(); if (view.v === 'post' && view.id === p.id) location.hash = 'board'; }); w.append(b); } }
       if (o && p.u !== d.me && !d.owner) {
         if (!x.reply && view.v === 'foryou') { const b = el('button', 'quiet', 'Not interested'); b.type = 'button'; b.onclick = () => { hid.add(p.id); keep('hid', hid); open.delete(p.id); toast('Thanks. You\'ll see less like this.'); draw(); }; w.append(b); }
         if (p.u !== 'owner') { const on = mute.has(p.u), b = el('button', 'quiet', (on ? 'Unmute ' : 'Mute ') + str(p.by)); b.type = 'button'; b.onclick = () => { on ? mute.delete(p.u) : mute.add(p.u); keep('mute', mute); open.delete(p.id); e.g = ''; toast(on ? 'Unmuted.' : 'Muted on this device. You won\'t see their posts in your feed.'); draw(); }; w.append(b); } }
@@ -84,7 +85,7 @@ export function social(c) {
     return e.a;
   }
   function followBtn(u, name) { const on = D().fol.has(u), b = el('button', 'fb' + (on ? ' quiet' : ''), on ? 'Following' : 'Follow'); b.setAttribute('aria-label', (on ? 'Following ' : 'Follow ') + name); b.type = 'button'; b.setAttribute('aria-pressed', on); b.onclick = async () => { if (!D().write) { location.hash = 'account'; return; } b.disabled = true; try { const r = db.doc('follows/' + u); on ? await r.delete() : await r.set({}); } catch { b.textContent = c.fail(); } b.disabled = false; }; return b; }
-  function fanRow(f) { const r = el('div', 'fr'), i = el('div'), l = nameLink({ by: f.name }); i.append(l, el('span', 'small', f.why || n1(f.posts, 'post') + ', ' + n1(D().fc[f.u] || 0, 'follower'))); r.append(face(f.name), i); if (f.u !== D().me && f.u !== 'owner') r.append(followBtn(f.u, f.name)); return r; }
+  function fanRow(f) { const r = el('div', 'fr'), i = el('div'), l = nameLink({ by: f.name }); i.append(l, el('span', 'small', f.why || n1(f.posts, 'post') + ', ' + n1(D().fc[f.u] || 0, 'follower'))); r.append(face(f.name), i); if (f.u !== D().me) r.append(followBtn(f.u, f.name)); return r; }
 
   const group = l => { const m = new Map(); for (const v of l) { const a = m.get(v.p); a ? a.push(v) : m.set(v.p, [v]); } return m; };
   function put(box, want) { want.forEach((n, i) => { if (box.children[i] !== n) box.insertBefore(n, box.children[i] || null); }); while (box.children.length > want.length) box.lastChild.remove(); }
@@ -117,7 +118,7 @@ export function social(c) {
   }
   function suggest(d, x, max) {
     const T = taste(d), f = new Map();
-    for (const p of d.posts) { if (p.wait !== undefined || p.u === d.me || p.u === 'owner' || d.fol.has(p.u) || mute.has(p.u)) continue; const e = f.get(p.u) || { u: p.u, name: str(p.by), posts: 0, s: 0, tag: '', tn: 0, low: false }; e.posts++; e.low ||= !!p.low; e.s += .3 + Math.log2(1 + (x.ups.get(p.id) || []).length) * .4; for (const t of new Set(tagsOf(p))) { const n = Math.min(3, T.tag.get(t) || 0); if (n > 0) { e.s += n * .5; if (n > e.tn) { e.tn = n; e.tag = t; } } } f.set(p.u, e); }
+    for (const p of d.posts) { if (p.wait !== undefined || p.u === d.me || d.fol.has(p.u) || mute.has(p.u)) continue; const e = f.get(p.u) || { u: p.u, name: str(p.by), posts: 0, s: 0, tag: '', tn: 0, low: false }; e.posts++; e.low ||= !!p.low; e.s += .3 + Math.log2(1 + (x.ups.get(p.id) || []).length) * .4; for (const t of new Set(tagsOf(p))) { const n = Math.min(3, T.tag.get(t) || 0); if (n > 0) { e.s += n * .5; if (n > e.tn) { e.tn = n; e.tag = t; } } } f.set(p.u, e); }
     return [...f.values()].filter(e => !e.low).map(e => { const n = d.fc[e.u] || 0; e.s += n * .5 + (T.fan.get(e.u) || 0); e.why = e.tag ? 'Posts about ' + cased(e.tag) : (T.fan.get(e.u) || 0) > 0 ? 'You liked their posts' : ''; return e; }).sort((a, b) => b.s - a.s).slice(0, max);
   }
   // ----- cards from the site itself, made from real match and squad data
@@ -135,7 +136,7 @@ export function social(c) {
   }
 
   function draw() {
-    const d = D(); if (d.ready) dataSeen = true; const x = { ups: group(d.ups), rps: group(d.reposts), reps: new Map() }, byId = new Map(d.posts.map(p => [p.id, p])), box = $('fl'); for (const r of d.replies) x.reps.set(r.p, (x.reps.get(r.p) || 0) + 1);
+    const d = D(); if (d.ready) dataSeen = true; const x = { ups: group(d.ups), rps: group(d.reposts), reps: new Map() }, byId = new Map(d.posts.map(p => [p.id, p])), box = $('fl'); d.replies = d.replies.filter(r => byId.has(r.p)); for (const r of d.replies) x.reps.set(r.p, (x.reps.get(r.p) || 0) + 1);
     names = new Map(); shown = new Map(); for (const p of [...d.posts, ...d.replies]) { for (const m of str(p.body).matchAll(TAG)) shown.set(low(m[1]), m[0]); const k = low(str(p.by)), f = names.get(k) || { name: str(p.by), u: p.u, posts: 0, last: 0 }; if (byId.has(p.id)) f.posts++; names.set(k, f); }
     // a name inside an older post becomes a link once that fan has posted
     const v = view.v, main = TOP.includes(v), feed = MAIN.includes(v), ok = p => p.wait === undefined || p.u === d.me || d.owner, wide = !matchMedia('(max-width:900px)').matches;
@@ -143,11 +144,13 @@ export function social(c) {
     const fresh = alerts.filter(a => a.t > seenA).length; for (const e of document.querySelectorAll('.acn')) { e.textContent = fresh > 9 ? '9+' : fresh || ''; e.hidden = !fresh; } $('nb').classList.toggle('has', fresh > 0);
     for (const b of $('ftabs').children) b.setAttribute('aria-pressed', b.dataset.v === v); $('ftabs').hidden = !feed; $('fbk').hidden = feed; $('fttl').textContent = { explore: 'Explore', alerts: 'Alerts', post: 'Post', tag: cased(str(view.id)), fan: 'Fan' }[v] || ''; $('fback').hidden = main;
     $('comp').hidden = !d.write || !(sheet || (feed && wide)); $('comp').classList.toggle('sheet', sheet); document.documentElement.classList.toggle('nosc', sheet && !wide); $('fjoin').hidden = d.write || !(feed || v === 'post'); $('fab').hidden = !main;
-    for (const a of document.querySelectorAll('.nvs a')) { const k = a.dataset.go; if (k === 'me') a.href = d.write && d.nm && d.me !== 'owner' ? fanUrl(d.nm) : '#account'; const on = k === 'home' ? feed : k === v || (k === 'me' && v === 'fan' && low(view.id) === low(d.nm)); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
+    for (const a of document.querySelectorAll('.nvs a')) { const k = a.dataset.go; if (k === 'me') a.href = d.write && d.nm ? fanUrl(d.nm) : '#account'; const on = k === 'home' ? feed : k === v || (k === 'me' && v === 'fan' && low(view.id) === low(d.nm)); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); }
     $('cav').replaceChildren(face(d.nm || '?')); $('exp').hidden = v !== 'explore'; $('rf').hidden = v !== 'post' || !d.write; $('fhead').hidden = v !== 'fan';
     const L = d.live; $('fl1').hidden = !(feed && L); if (L) $('fl1t').textContent = L;
     const tl = trends(d); $('tl1').replaceChildren(...trendRows(tl)); $('tl2').replaceChildren(...trendRows(tl)); $('tc').hidden = !tl.length; $('th').hidden = !tl.length || !!q;
     const sg = suggest(d, x, 3); put($('tw'), sg.map(fanRow)); $('twc').hidden = !sg.length;
+    const I = d.info, stop = d.owner ? '' : I.pause ? 'Posting is paused for now. You can still read and like posts.' : d.until > now() ? 'You can\'t post until ' + fmt(new Date(d.until), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : '';
+    $('fntc').textContent = I.notice || ''; $('fntc').hidden = !(feed && I.notice); $('fstop').textContent = stop; $('fstop').hidden = !(stop && d.write && (feed || v === 'post')); if (stop) { $('comp').hidden = true; $('fab').hidden = true; $('rf').hidden = true; } $('rlock').hidden = true;
     if (!dataSeen) return;
     const P = (p, o) => item(p, x, o), Rr = (r, o) => item(r, { ...x, reply: true }, o); let want = [], none = '', pill = 0, total = 0;
     if (v === 'foryou') {
@@ -166,9 +169,11 @@ export function social(c) {
     } else if (v === 'alerts') { want = alerts.map(a => { const e = el('a', 'al' + (a.nu ? ' nu' : '')); e.href = '#post-' + a.id; e.append(el('b', '', a.w), el('span', 'small', ago(a.t)), el('p', 'text', a.s.length > 140 ? a.s.slice(0, 140) + '…' : a.s)); return e; }); none = want.length ? '' : d.write ? 'Replies, mentions, likes and reposts show up here.' : 'Sign in to see your alerts.'; }
     else if (v === 'post') { const p = byId.get(view.id); if (p) { want = [P(p, { one: true })]; $('rf').hidden ||= p.wait !== undefined; const l = d.replies.filter(r => r.p === p.id); const same = new Set(tagsOf(p)), rel = rank(d, x).filter(e => e.p.id !== p.id && e.p.u !== d.me).map(e => [e.s * (1 + 2 * tagsOf(e.p).filter(t => same.has(t)).length), e]).sort((a, b) => b[0] - a[0]).slice(0, 4).map(e => P(e[1].p)); put($('rl'), [...l.map(r => Rr(r)), ...(rel.length ? [once('rel', '', () => head('More posts like this')), ...rel] : [])]); } else { put($('rl'), []); $('rf').hidden = true; none = dataSeen ? 'That post can\'t be found. It may have been deleted.' : 'Loading…'; } }
     else if (v === 'tag') { const l = d.posts.filter(p => ok(p) && [...str(p.body).matchAll(TAG)].some(m => low(m[1]) === view.id)); want = l.slice(0, 100).map(p => P(p)); if (!l.length) none = 'No posts with this hashtag yet.'; }
-    else if (v === 'fan') { const f = names.get(low(view.id)) || (d.nm && d.me !== 'owner' && low(view.id) === low(d.nm) ? { name: d.nm, u: d.me, posts: 0 } : null); if (f) { $('fttl').textContent = f.name; const h = el('div', 'fh'), i = el('div', 'fi'), lb = d.league.find(e => str(e.name) === f.name); i.append(el('h2', '', f.name), el('p', '', n1(f.posts, 'post') + ', ' + n1(d.fc[f.u] || 0, 'follower')), ...(lb ? [el('p', '', 'Prediction league: ' + n1(lb.pts, 'point') + ', position ' + lb.pos)] : [])); const r = el('div', 'fa'); h.append(el('div', 'bn a' + face(f.name).className.match(/a(\d)/)[1]), face(f.name, true), r, i); if (f.u === d.me) { const a = el('a', 'btn ghost', 'Your account'); a.href = '#account'; r.append(a); } else if (f.u !== 'owner') r.append(followBtn(f.u, f.name)); const t = el('div', 'ut'); for (const [k, w] of [['posts', 'Posts'], ['replies', 'Replies']]) { const b = el('button', '', w); b.type = 'button'; b.setAttribute('aria-pressed', sub === k); b.onclick = () => { sub = k; draw(); }; t.append(b); }
+    else if (v === 'fan') { const f = names.get(low(view.id)) || (low(view.id) === low(d.info.owner.name) ? { name: d.info.owner.name, u: 'owner', posts: 0 } : d.nm && low(view.id) === low(d.nm) ? { name: d.nm, u: d.me, posts: 0 } : null); if (f) { $('fttl').textContent = f.name; const h = el('div', 'fh'), i = el('div', 'fi'), lb = d.league.find(e => str(e.name) === f.name); const hn = el('h2', '', f.name); if (f.u === 'owner') hn.append(el('span', 'own2', 'Owner')); i.append(hn, ...(f.u === 'owner' ? [el('p', 'bio', d.info.owner.bio || 'Runs Claret and Blue Corner.')] : []), el('p', '', n1(f.posts, 'post') + ', ' + n1(d.fc[f.u] || 0, 'follower')), ...(lb ? [el('p', '', 'Prediction league: ' + n1(lb.pts, 'point') + ', position ' + lb.pos)] : [])); const r = el('div', 'fa'); h.append(el('div', 'bn a' + face(f.name).className.match(/a(\d)/)[1]), face(f.name, true), r, i); if (f.u === d.me) { const a = el(d.owner ? 'button' : 'a', 'btn ghost', d.owner ? 'Edit profile' : 'Your account'); if (d.owner) { a.type = 'button'; a.onclick = () => c.edit(); } else a.href = '#account'; r.append(a); } else r.append(followBtn(f.u, f.name)); if (d.owner && f.u !== 'owner') i.append(c.tools(f)); const t = el('div', 'ut'); for (const [k, w] of [['posts', 'Posts'], ['replies', 'Replies']]) { const b = el('button', '', w); b.type = 'button'; b.setAttribute('aria-pressed', sub === k); b.onclick = () => { sub = k; draw(); }; t.append(b); }
         $('fhead').replaceChildren(h, t); want = sub === 'posts' ? d.posts.filter(p => ok(p) && (p.u === f.u || (x.rps.get(p.id) || []).some(r => r.u === f.u))).map(p => P(p, p.u === f.u ? {} : { by: f.name })) : d.replies.filter(r => ok(r) && r.u === f.u).reverse().map(r => Rr(r, { to: str(byId.get(r.p)?.by) })); if (!want.length) none = sub === 'posts' ? 'No posts yet.' : 'No replies yet.'; }
       else { $('fhead').replaceChildren(); none = dataSeen ? 'That fan hasn\'t posted yet.' : 'Loading…'; } }
+    if (v === 'foryou' || v === 'latest') { const p = byId.get(I.pin); if (p && p.wait === undefined) { const n = P(p, { why: 'Pinned' }); want = [n, ...want.filter(e => e !== n)]; } }
+    if (v === 'post' && byId.get(view.id)?.lock) { $('rlock').hidden = false; if (!d.owner) $('rf').hidden = true; }
     $('rl').hidden = v !== 'post'; box.classList.toggle('last', !none); put(box, want); $('fnone').textContent = none; $('fnone').hidden = !none; $('fmore').hidden = !main || total <= limit; $('fnew').hidden = !pill; $('fnew').textContent = 'Show ' + n1(pill, 'new post');
   }
   const head = t => el('h3', 'fs', t);
@@ -182,14 +187,14 @@ export function social(c) {
   $('cx').onclick = () => { sheet = false; draw(); }; addEventListener('keydown', e => { if (e.key === 'Escape' && sheet) { sheet = false; draw(); } });
   for (const t of ['#MatchDay', '#Transfers', '#Tactics', '#VillaWomen', '#History']) { const b = el('button', '', t); b.type = 'button'; b.onclick = () => { const a = $('ct'); a.value = (a.value.trimEnd() + ' ' + t + ' ').trimStart(); a.focus(); reset[0](); }; $('ctags').append(b); }
   for (const b of $('ftabs').children) b.onclick = () => { view = { v: b.dataset.v }; limit = 30; cut = 0; order = null; scrollTo(0, 0); draw(); };
-  $('fab').onclick = $('rail').querySelector('button').onclick = () => compose(''); for (const a of document.querySelectorAll('.nvs a')) { a.prepend(icon(a.dataset.go === 'home' ? 'home' : a.dataset.go === 'explore' ? 'find' : a.dataset.go === 'alerts' ? 'bell' : 'me')); if (a.dataset.go === 'home') a.addEventListener('click', () => { if (location.hash === '#board') { limit = 30; cut = 0; order = null; scrollTo(0, 0); draw(); } }); } $('bk').append(icon('back')); $('fmore').onclick = () => { limit += 30; draw(); }; $('fnew').onclick = () => { cut = Infinity; order = null; scrollTo(0, 0); draw(); }; $('fs').oninput = () => { q = $('fs').value.trim(); draw(); };
+  $('fab').onclick = $('rail').querySelector('button').onclick = () => compose(''); for (const a of document.querySelectorAll('.nvs a')) { a.prepend(icon(a.dataset.go === 'home' ? 'home' : a.dataset.go === 'explore' ? 'find' : a.dataset.go === 'alerts' ? 'bell' : a.dataset.go === 'mod' ? 'shield' : 'me')); if (a.dataset.go === 'home') a.addEventListener('click', () => { if (location.hash === '#board') { limit = 30; cut = 0; order = null; scrollTo(0, 0); draw(); } }); } $('bk').append(icon('back')); $('fmore').onclick = () => { limit += 30; draw(); }; $('fnew').onclick = () => { cut = Infinity; order = null; scrollTo(0, 0); draw(); }; $('fs').oninput = () => { q = $('fs').value.trim(); draw(); };
   $('fs2').onsubmit = e => { e.preventDefault(); q = $('fs3').value.trim(); $('fs').value = q; $('fs3').blur(); location.hash === '#explore' ? draw() : location.hash = 'explore'; };
   $('fback').onclick = () => { if (history.length > 1 && moved) history.back(); else location.hash = 'board'; };
   matchMedia('(max-width:900px)').addEventListener('change', () => { sheet = false; draw(); });
   let main = view; addEventListener('scroll', () => { if (location.hash === '#board') keepY = scrollY; }, { passive: true });
 
   return {
-    draw, compose, alerts: () => alerts,
+    draw, compose, toast, alerts: () => alerts,
     // called when the address changes. Says whether this page belongs here, and how far down to start.
     open(h) {
       sheet = false; if (h !== 'board') { $('comp').classList.remove('sheet'); document.documentElement.classList.remove('nosc'); }

@@ -2,11 +2,12 @@ import { SQUAD, FIX, MATCHES, OUT } from './data.js';
 import { link, siteNames } from './embed.js';
 import { flag } from './flags.js';
 import { social } from './social.js';
+import { moderation } from './mod.js';
 // --- Server connection. It gives the rest of the page the same db calls whichever version it runs in.
-let rev='',subs=[],cur={},docs={},onMe=()=>{},onFail=()=>{},onDocs=()=>{},fol=new Set(),fc={},waiting=false,busyP=null,meId=null;
+let siteInfo={owner:{name:'Site owner',bio:''}},rev='',subs=[],cur={},docs={},onMe=()=>{},onFail=()=>{},onDocs=()=>{},fol=new Set(),fc={},waiting=false,busyP=null,meId=null;
 async function call(path,body){let r;try{r=await fetch('/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})}catch{throw new Error('No connection. Try again.')}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Something went wrong. Try again.');return j}
 const snapOf=k=>({docs:(docs[k]||[]).map(d=>({id:d.id,data:()=>d}))}),oneOf=k=>({exists:!!cur[k],data:()=>cur[k]});
-function poll(){return busyP??=(async()=>{try{const r=await fetch('/api/state?r='+encodeURIComponent(rev));if(!r.ok)throw 0;const s=await r.json();cur=s.live||{};meId=s.me.id;if(s.docs){docs=s.docs;fol=new Set(s.fol);fc=s.fc||{};rev=String(s.rev)}
+function poll(){return busyP??=(async()=>{try{const r=await fetch('/api/state?r='+encodeURIComponent(rev));if(!r.ok)throw 0;const s=await r.json();cur=s.live||{};if(s.site)siteInfo=s.site;meId=s.me.id;if(s.docs){docs=s.docs;fol=new Set(s.fol);fc=s.fc||{};rev=String(s.rev)}
  for(const x of subs)if(x.one)x.f(oneOf(x.k));else if(s.docs)x.f(snapOf(x.k));onMe(s.me);if(s.docs)onDocs();return s}catch{if(!Object.keys(docs).length)for(const x of subs)x.err?.();return null}finally{busyP=null}})()}
 const put=async(op,path,data)=>{try{const r=await call('write',{op,path,data});waiting=!!r.wait}catch(e){onFail(e.message);throw e}await poll()};
 const coll=k=>({orderBy(){return this},limit(){return this},onSnapshot(f,err){subs.push({k,f,err});if(docs[k])f(snapOf(k))}});
@@ -71,19 +72,16 @@ $('five').innerHTML='';$('five').append(...R.slice(0,5).reverse().map(r=>{const 
 $('rs').append(...R.map(r=>{const l=li(dm(new Date(r.t)),'',ha(r.h)+', '+r.c,r.s,r.r),a=el('a','',r.o);a.href='#past-'+r.id;l.querySelector('b').append(a);return l}));
 if(up[0]){const m=up[0],live=+m.t<=now(),b=el('a','btn ink',live?'Follow live':'Match preview');b.href=live?'#live':'#preview';$('nextin').append(el('p','cd',live?'On now':'Next match'),el('h2','',m.h?'Villa v '+m.o:m.o+' v Villa'),el('p','',fmt(m.t,{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})+', '+m.c),b)}
 // board
-let ready=false,reposts=[],db=null,me=null,nm='',pics=[],owner=false,write=false,posts=[],replies=[],ups=[],preds=[];
+let M=null,notes=[],until=0,ready=false,reposts=[],db=null,me=null,nm='',pics=[],owner=false,write=false,posts=[],replies=[],ups=[],preds=[];
 const uid=()=>now().toString(36)+Math.random().toString(36).slice(2,8);
 const ago=t=>{const m=Math.max(0,Math.round((now()-t)/6e4));return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':fmt(new Date(t),{day:'numeric',month:'short',year:'numeric'})};
 const str=v=>typeof v==='string'?v:'';
 let fail='That didn\'t save. Try again.';onFail=m=>fail=m;
 const del=(b,go)=>{b.type='button';b.onclick=async()=>{if(b.textContent!=='Tap again to delete'){b.textContent='Tap again to delete';setTimeout(()=>b.textContent='Delete',4000);return}b.disabled=true;try{await go()}catch{b.disabled=false;b.textContent='Couldn\'t delete'}}};
-const mod=(x,path)=>{const w=el('span','row');w.style.marginTop='0';const b=(t,go)=>{const k=el('button','quiet',t);k.type='button';k.onclick=()=>go(k);w.append(k)};
- if(x.wait!==undefined&&!owner)w.append(el('span','small',x.wait===2?'Hidden while the owner checks it.':'Waiting for approval.'));
- if(owner&&(x.wait!==undefined||x.rep))b(x.rep?'Keep it':'Approve',k=>act(k,{do:'approve',path}));
- if(owner&&x.u!==me)b('Ban',k=>{if(k.textContent!=='Tap again to ban'){k.textContent='Tap again to ban';setTimeout(()=>k.isConnected&&(k.textContent='Ban'),4000);return}act(k,{do:'ban',path})});
- if(!owner&&x.u!==me)b('Report',async k=>{k.disabled=true;try{await call('report',{path});k.textContent='Reported'}catch(e){k.disabled=false;k.textContent=e.message}});return w};
-const act=async(k,d)=>{k.disabled=true;try{await call('admin',d);await poll()}catch(e){k.disabled=false;k.textContent=e.message}};
-const mine=x=>owner||(me&&x.u===me);
+const mod=(x,path)=>{if(owner&&M)return M.tools(x,path);const w=el('span','row');w.style.marginTop='0';
+ if(x.wait!==undefined)w.append(el('span','small',x.wait===2?'Hidden while the owner checks it.':'Waiting for approval.'));
+ if(x.u!==me){const k=el('button','quiet','Report');k.type='button';k.onclick=()=>M?.report(path);w.append(k)}return w};
+const mine=x=>me&&x.u===me;
 const draw=()=>feed?.draw();
 // predictions, league tables and votes. X is what the server last sent.
 let X=null,past=null,tryX=0;const day=t=>new Date(t).toLocaleDateString('en-CA',{timeZone:'Europe/London'}),NUM=Object.fromEntries(S.map(p=>[p.n,p]));
@@ -179,15 +177,14 @@ function drawL(){
  drawM();const n=$('nextin');if(!no){const b=el('a','btn ink',st==='ft'?'Match centre':'Follow live');b.href='#live';n.replaceChildren(el('p','',s),el('h2','',$('lh').textContent+' '+$('lsc').textContent+' '+$('la').textContent),b)}
  $('nl').classList.toggle('ld',st!=='ft')}
 function gate(){$('own').hidden=!owner||!!L?.feed;$('drive').hidden=!owner;$('lf').hidden=owner;$('op').hidden=!owner;
- if(owner){const q=[['posts',posts],['replies',replies],['chat',chat],['pics',pics],['predictions',preds.filter((p,i)=>p.wait!==undefined&&preds.findIndex(z=>z.u===p.u&&z.wait!==undefined)===i)]].flatMap(([c,l])=>l.filter(x=>x.wait!==undefined||x.rep).map(x=>[c,x])),k=q.map(([c,x])=>x.id+x.wait+'r'+x.rep).join();if($('oq').dataset.k!==k+'!'){$('oq').dataset.k=k+'!';$('oq').replaceChildren(...(q.length?q.map(([c,x])=>{const d=el('div','reply');d.append(el('p','small',c==='predictions'?'New name for the leaderboard':str(x.by)+(x.rep?', reported by '+x.rep+(x.rep===1?' person':' people')+(x.wait===2?', hidden for now':', still showing'):'')),el('p','text',c==='predictions'?str(x.by):c==='pics'?str(x.cap)||'Shared a link':(x.title?x.title+'\n':'')+str(x.body)));if(c==='pics'){const g=link(x.url);if(g){const a=el('a','',g.url);a.href=g.url;a.rel='noopener nofollow ugc';a.target='_blank';a.style.overflowWrap='anywhere';d.append(a)}}const w=mod(x,c+'/'+x.id);if(c!=='predictions'){const z=el('button','quiet','Delete');del(z,()=>db.doc(c+'/'+x.id).delete());w.append(z)}d.append(w);return d}):[el('p','small','Nothing is waiting.')]))}
-  const mk=msgs.map(m=>m.id).join()+'!';if($('omsg').dataset.k!==mk){$('omsg').dataset.k=mk;$('omsg').replaceChildren(...(msgs.length?msgs.map(m=>{const d=el('div','reply'),z=el('button','quiet','Done, delete it');z.type='button';z.onclick=()=>act(z,{do:'msgdone',id:m.id});d.append(el('p','small',str(m.kind)+', '+ago(+m.t)),el('p','text',str(m.body)),el('p','small',m.reply?'Reply to: '+str(m.reply):'No reply asked for.'),z);return d}):[el('p','small','No messages.')]))}}}
+ M?.draw()}
 function drawC(){const l=chat.filter(c=>c.m===(L?.id)),b=$('lchat'),end=b.scrollHeight-b.scrollTop-b.clientHeight<60;b.replaceChildren(...(l.length?l.map(c=>{const d=el('div','reply');d.append(el('p','small',str(c.by)+', '+ago(+c.t)),el('p','text',str(c.body)));if(mine(c)){const x=el('button','quiet','Delete');del(x,()=>db.doc('chat/'+c.id).delete());d.append(x)}d.append(mod(c,'chat/'+c.id));return d}):[el('p','small','No messages yet. Say something first.')]));if(end)b.scrollTop=b.scrollHeight}
 $('cf').onsubmit=async e=>{e.preventDefault();const body=$('cb').value.trim();if(!body||!L)return;$('cs').disabled=true;try{await db.doc('chat/'+uid()).set({m:L.id,body});$('cb').value='';$('cb').dispatchEvent(new Event('input',{bubbles:true}));$('cm').textContent=waiting?'Sent. It will show once the site owner approves it.':''}catch{$('cm').textContent=fail}$('cs').disabled=false};
 $('of').onsubmit=async e=>{e.preventDefault();const t=$('o4').value.trim(),m=$('o3').value.trim();try{const n=parseInt(m),ck=isNaN(n)||m===str(L.min)?{}:{cs:n*60,ca:now()};await db.doc('live/current').update({...ck,gv:+$('o1').value,go:+$('o2').value,min:m,status:$('o5').value,t:now(),...(t?{ev:[...(L.ev||[]),{m,t}]}:{})});$('o4').value='';$('om').textContent='Saved.'}catch{$('om').textContent='That didn\'t save. Try again.'}};
 setInterval(()=>{if(L||nx)drawL()},60000);
 let msgs=[];$('kf').onsubmit=async e=>{e.preventDefault();$('kb').disabled=true;try{await call('contact',{kind:$('kk').value,body:$('kt').value,reply:$('kr').value.trim(),site:$('kw').value});$('kf').reset();$('km').textContent='Sent. The site owner will read it.'}catch(x){$('km').textContent=x.message}$('kb').disabled=false};
-const paint=m=>{me=m.id||'anon';msgs=m.msgs||[];nm=m.name||'';owner=m.owner;write=!!m.id;for(const x of document.querySelectorAll('[data-in]'))x.hidden=!write;for(const x of document.querySelectorAll('[data-out]'))x.hidden=write;for(const x of document.querySelectorAll('.who'))x.textContent=write?'Posting as '+nm+'.':'';$('nu').textContent=nm||'Sign in';$('mine').hidden=!m.acc;$('ah').textContent=m.acc?nm:'Join in';if(m.owner&&!m.acc)$('ah').textContent='Signed in as the owner';$('cs').disabled=!write};
-let last='';onMe=m=>{const k=JSON.stringify(m);if(k!==last){last=k;paint(m);draw();drawC();drawPics();drawP();drawX()}gate()};
+const paint=m=>{me=m.id||'anon';msgs=m.msgs||[];notes=m.notes||[];until=m.until||0;$('nu').href=m.owner?'#owner':'#account';$('notes').replaceChildren(...notes.map(n=>{const d=el('div','ntb'),i=el('div','in'),b=el('button','quiet','OK');b.type='button';b.onclick=async()=>{b.disabled=true;await call('seen',{id:n.id}).catch(()=>{});await poll()};i.append(el('p','text',str(n.text)),b);d.append(i);return d}));nm=m.name||'';owner=m.owner;write=!!m.id;for(const x of document.querySelectorAll('[data-in]'))x.hidden=!write;for(const x of document.querySelectorAll('[data-out]'))x.hidden=write;for(const x of document.querySelectorAll('.who'))x.textContent=write?'Posting as '+nm+'.':'';$('nu').textContent=nm||'Sign in';$('mine').hidden=!m.acc;$('ah').textContent=m.acc?nm:'Join in';if(m.owner&&!m.acc)$('ah').textContent='Signed in as the owner';$('cs').disabled=!write};
+let last='';onMe=m=>{const k=JSON.stringify([m,siteInfo]);if(k!==last){last=k;paint(m);draw();drawC();drawPics();drawP();drawX()}gate()};
 // accounts
 let mode='signup';const T={signup:['Create account','Free, with no email needed. Your username shows on everything you post.'],signin:['Sign in','Welcome back.'],reset:['Set new password','Use the recovery code you saved when you joined. This signs you out everywhere else.']};
 const setM=m=>{mode=m;for(const b of $('amode').children)b.setAttribute('aria-pressed',b.dataset.m===m);$('ab').textContent=T[m][0];$('ahelp').textContent=T[m][1];$('acw').hidden=m!=='reset';$('ac').required=m==='reset';$('agew').hidden=m!=='signup';$('age').required=m==='signup';$('aph').hidden=m==='signin';$('apl').textContent=m==='reset'?'New password':'Password';$('ap').autocomplete=m==='signin'?'current-password':'new-password';$('am').textContent=''};
@@ -211,7 +208,7 @@ openPast=id=>{const m=R.find(r=>r.id===id);if(!m)return false;if(past!==m){past=
 $('askb').onclick=()=>{show=true;try{localStorage.setItem('embeds','1')}catch{}drawPics()};
 addEventListener('message',e=>{const f=[...document.querySelectorAll('.pic iframe')].find(x=>x.contentWindow===e.source);if(!f)return;let d=e.data,h=0;if(typeof d==='string')try{d=JSON.parse(d)}catch{return}if(e.origin==='https://platform.twitter.com'){const q=d?.['twttr.embed'];if(q?.method==='twttr.private.resize')h=q.params?.[0]?.height}else if(e.origin==='https://www.instagram.com'&&d?.type==='MEASURE')h=d.details?.height;if(h>100&&h<3000)f.height=Math.ceil(h)});
 $('sf').onsubmit=async e=>{e.preventDefault();const u=$('su').value;if(!link(u)){$('sm').textContent='That link isn\'t from a site we can show. Open the post itself, then copy its link.';return}const b=$('sf').querySelector('button');b.disabled=true;try{await db.doc('pics/'+uid()).set({m:past.id,url:u,cap:$('sc').value.trim()});$('su').value=$('sc').value='';$('sm').textContent=waiting?'Thanks. It will show once the site owner approves it.':'Shared.'}catch{$('sm').textContent=fail}b.disabled=false};
-$('lf').onsubmit=async e=>{e.preventDefault();$('lmsg').textContent='';try{await call('login',{key:$('lk').value});$('lk').value='';rev='';await poll()}catch(x){$('lmsg').textContent=x.message}};
+$('lf').onsubmit=async e=>{e.preventDefault();$('lmsg').textContent='';try{await call('login',{key:$('lk').value});$('lk').value='';rev='';await poll();M?.open()}catch(x){$('lmsg').textContent=x.message}};
 $('lo').onclick=async()=>{await call('logout',{}).catch(()=>{});rev='';await poll()};
 $('ocb').onclick=async e=>{e.target.disabled=true;$('ock').textContent='Checking…';try{$('ock').textContent=(await call('admin',{do:'check'})).text}catch(x){$('ock').textContent=x.message}e.target.disabled=false};
 // connect
@@ -229,7 +226,8 @@ $('ocb').onclick=async e=>{e.target.disabled=true;$('ock').textContent='Checking
    if(p)o.push({k:'man',text:'Player to watch',art:shirt(p),title:p.name,sub:p.p==='Goalkeeper'?n1(p.ap,'league game')+' this season':n1(p.g,'goal')+' and '+n1(p.a,'assist')+' in '+n1(p.ap,'league game'),btn:'See his page',href:'#player-'+p.id});
    if(r)o.push({k:'last',text:'Last time out',title:(r.h?'Villa '+r.s+' '+r.o:r.o+' '+r.s.split('–').reverse().join('–')+' Villa'),sub:r.c,btn:'Look back at the match',href:'#past-'+r.id});
    if(v)o.push({k:'tab',text:'How the table looks',title:'Villa are '+ord(v.p)+' in the Premier League',sub:n1(v.pts,'point'),btn:'See the full table',href:'#table'});return o};
-  feed=social({site,call,poll,db,uid,now,ago,mod,del,fmt,fail:()=>fail,waiting:()=>waiting,data:()=>({ready,posts,replies,ups,reposts,me,nm,owner,write,fol,fc,league:[...(X?.league||[]),...(X?.mine?[{...X.mine,name:nm}]:[])],live:L&&['live','ht'].includes(L.status)?$('lh').textContent+' '+$('lsc').textContent+' '+$('la').textContent:''})});
+  M=moderation({call,poll,ago,now,fmt,toast:t=>feed?.toast(t),data:()=>({posts,replies,chat,pics,preds,msgs,owner,site:siteInfo})});if(location.hash==='#owner')setTimeout(()=>M.open(),0);
+  feed=social({site,tools:f=>M.userTools(f),edit:()=>{M.open('me');location.hash='owner'},call,poll,db,uid,now,ago,mod,del,fmt,fail:()=>fail,waiting:()=>waiting,data:()=>({info:siteInfo,until,ready,posts,replies,ups,reposts,me,nm,owner,write,fol,fc,league:[...(X?.league||[]),...(X?.mine?[{...X.mine,name:nm}]:[])],live:L&&['live','ht'].includes(L.status)?$('lh').textContent+' '+$('lsc').textContent+' '+$('la').textContent:''})});
   onDocs=loadX;loadX();setInterval(()=>document.hidden||loadX(),3e5);
  gate();if(/^#((past|post|tag|fan)-|explore$|alerts$)/.test(location.hash))route();
   db.doc('live/ball').onSnapshot(s=>{B=s.exists?s.data():null;drawB()},()=>{});

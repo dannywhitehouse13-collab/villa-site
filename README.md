@@ -22,6 +22,7 @@ Every change pushed to the main branch goes live by itself.
 | `public/index.html` | Page layout, news, styles, tactics text |
 | `public/app.js` | How the pages work, tactics phases (`PH`) |
 | `public/social.js` | Villa chat: the feed, fan pages, hashtags, following, alerts |
+| `src/mod.js`, `public/mod.js` | Moderation tools and the owner's profile |
 | `src/worker.js` | Accounts, Villa chat, match chat, pictures, predictions, owner tools |
 | `public/style.css` | Colours, sizes and layout |
 | `src/fans.js` | Prediction league scoring and the player of the match vote |

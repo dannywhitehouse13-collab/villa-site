@@ -53,7 +53,7 @@ export async function extra(db, kv, me, now) {
   if (nx) out.next = { t: nx.t, oi: nx.oi, h: nx.h, news: news.id === nx.id ? { t: news.t, l: news.l } : null, past: past.oi && past.oi === nx.oi ? past.l : null };
   if (memo.k !== k || memo.db !== db) {
     const [p, v] = await db.batch([
-      db.prepare("SELECT d.u, d.data, COALESCE(a.name, 'Site owner') name FROM docs d LEFT JOIN accounts a ON a.u = d.u WHERE d.col = 'predictions' AND d.st = 1"),
+      db.prepare("SELECT d.u, d.data, COALESCE(a.name, json_extract(d.data, '$.by')) name FROM docs d LEFT JOIN accounts a ON a.u = d.u WHERE d.col = 'predictions' AND d.st = 1"),
       db.prepare("SELECT json_extract(data, '$.m') m, json_extract(data, '$.n') n, COUNT(*) c FROM docs WHERE col = 'votes' GROUP BY 1, 2")]);
     const votes = {}; for (const r of v.results) (votes[r.m] ??= {})[r.n] = r.c;
     memo = { k, db, votes, league: table(p.results.map(r => ({ ...JSON.parse(r.data), u: r.u, name: r.name })), res) };
