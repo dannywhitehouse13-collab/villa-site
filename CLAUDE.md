@@ -11,3 +11,5 @@ Unofficial Aston Villa fan site for a non-technical owner who mostly uses a phon
 - Player apps, minutes, goals, assists, tackles and passes come from the feed. xG and rating in `SQUAD` cover the first 16 league matches. Don't put running totals in player bios.
 - API-Football's player ratings are wrong (averages of 2 and 5) and so are its injury reasons, so don't show them. It misses some bans: add those to `OUT` in `public/data.js`.
 - Light (the default) and dark mode (`data-look=dark` on `<html>`, switched by `#look`) must have exactly the same design and layout. Dark mode only changes colours. The owner was clear about this.
+- The owner page lists every report (from the first one) and private messages from the complaints form on the rules page. If posting, reporting, links, images or messaging change, the owner's Online Safety Act record needs updating before the change goes live.
+- If the address changes, update the canonical, og:url and og:image tags in `public/index.html`.

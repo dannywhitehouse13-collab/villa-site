@@ -32,6 +32,8 @@ for (const bad of ['javascript:alert(1)', 'https://evil.example/a.jpg', 'https:/
 assert.equal((await A('write', pic('q1', 'https://twitter.com/AstonVilla/status/123456789?s=20'))).s, 200);
 assert.equal((await B('state')).docs.pics[0].url, 'https://x.com/AstonVilla/status/123456789');
 assert.equal((await B('write', pic('q2', 'https://www.instagram.com/p/ABCdef123/?x=1'))).wait, true);
+assert.equal((await jar()('report', { path: 'posts/p1' }, { 'x-test-ip': '2' })).s, 200);
+assert.equal((await W('state')).docs.posts.find(p => p.id === 'p1').rep, 1, 'the owner sees the first report'); assert.ok(!('rep' in (await B('state')).docs.posts.find(p => p.id === 'p1')), 'nobody else does');
 for (const ip of ['2', '3', '4']) await jar()('report', { path: 'posts/p1' }, { 'x-test-ip': ip });
 assert.ok(!(await B('state')).docs.posts.some(p => p.id === 'p1'), 'three reports hide a post');
 // signing in, forgotten passwords, closing an account
@@ -98,4 +100,9 @@ assert.ok(!JSON.stringify((await V('state')).docs).includes('votes/') && !('vote
 const guess = { op: 'set', path: 'predictions/x', data: { m: 'liv1', h: 2, a: 1 } }, before = Date.now() < +new Date('2026-12-30T20:15Z');
 if (before) { let g = await V('write', guess); assert.equal(g.wait, true, 'a new name waits'); const vu = (await V('state')).me.id;
   assert.equal((await W('admin', { do: 'approve', path: 'predictions/liv1_' + vu })).s, 200); assert.equal((await V('write', guess)).wait, false); assert.equal((await V('write', post('pv1'))).wait, true, 'posts still need their own approval'); }
+// complaints
+const M = { kind: 'Something else', body: '<b>Hello</b>', reply: 'a@b.co' };
+assert.equal((await jar()('contact', { ...M, kind: 'x' })).s, 400); assert.equal((await jar()('contact', { ...M, body: '' })).s, 400); assert.equal((await jar()('contact', M)).s, 200, 'no account needed');
+assert.ok(!('msgs' in (await jar()('state')).me), 'only the owner sees messages'); r = await W('state'); assert.equal(r.me.msgs.length, 1); assert.equal(r.me.msgs[0].body, M.body);
+assert.equal((await jar()('admin', { do: 'msgdone', id: r.me.msgs[0].id })).s, 403); assert.equal((await W('admin', { do: 'msgdone', id: r.me.msgs[0].id })).s, 200); assert.equal((await W('state')).me.msgs.length, 0);
 console.log('All tests passed'); s.close(); s2.close();

@@ -6,6 +6,7 @@ import { extra, matchOf, poll } from './fans.js';
 
 const LISTS = { posts: 100, replies: 500, ups: 2000, predictions: 500, chat: 200, pics: 400 };
 const FIELDS = { posts: { title: 100, body: 2000, cat: 30 }, replies: { p: 40, body: 1000 }, chat: { m: 40, body: 300 }, pics: { m: 40 } };
+const KINDS = ['Something illegal or harmful', 'My post or account was removed', 'Privacy or my details', 'Something else'];
 const json = (o, s = 200, h = {}) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...h } });
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -23,6 +24,7 @@ const setup = db => ready ??= db.batch([
   'CREATE TABLE IF NOT EXISTS accounts (u TEXT PRIMARY KEY, name TEXT, lname TEXT UNIQUE, salt TEXT, hash TEXT, code TEXT, t INTEGER)',
   'CREATE TABLE IF NOT EXISTS sessions (tok TEXT PRIMARY KEY, u TEXT, exp INTEGER)',
   'CREATE TABLE IF NOT EXISTS reports (path TEXT, who TEXT, PRIMARY KEY (path, who))',
+  'CREATE TABLE IF NOT EXISTS msgs (id TEXT PRIMARY KEY, t INTEGER, kind TEXT, body TEXT, reply TEXT)',
   'CREATE TABLE IF NOT EXISTS hits (k TEXT, t INTEGER)',
   'CREATE INDEX IF NOT EXISTS hits_k ON hits (k, t)',
   'CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, n INTEGER DEFAULT 0)',
@@ -47,6 +49,7 @@ const kv = async db => Object.fromEntries((await db.prepare('SELECT k, v, n FROM
 
 async function state(req, env, ctx, url) {
   const me = await who(req, env), k = await kv(env.DB), out = { me: { id: me.u, name: me.name, acc: me.acc, owner: me.owner }, rev: k.rev.n, lr: k.live.n + k.ball.n };
+  if (me.owner) out.me.msgs = (await env.DB.prepare('SELECT id, t, kind, body, reply FROM msgs ORDER BY t LIMIT 100').all()).results;
   if (env.APISPORTS_KEY) ctx.waitUntil(syncAll(env));
   out.live = { current: k.live.v === '{}' ? null : JSON.parse(k.live.v), ball: k.ball.v ? JSON.parse(k.ball.v) : null };
   out.fx = JSON.parse(k.sched.v);
@@ -55,9 +58,10 @@ async function state(req, env, ctx, url) {
     const q = await env.DB.batch(Object.entries(LISTS).map(([c, n]) => env.DB.prepare('SELECT path, col, u, t, data, st FROM docs WHERE col = ? ORDER BY t DESC LIMIT ?').bind(c, n)));
     cache = { rev: k.rev.n, rows: q.flatMap(r => r.results) };
   }
+  const rep = me.owner ? Object.fromEntries((await env.DB.prepare('SELECT path, COUNT(*) c FROM reports GROUP BY path').all()).results.map(r => [r.path, r.c])) : {};
   out.docs = Object.fromEntries(Object.keys(LISTS).map(c => [c, []]));
   for (const r of cache.rows) if (r.st === 1 || me.owner || (me.u && r.u === me.u && r.st === 0))
-    out.docs[r.col].push({ ...JSON.parse(r.data), id: r.path.split('/')[1], u: r.u, t: r.t, ...(r.st !== 1 ? { wait: r.st } : {}) });
+    out.docs[r.col].push({ ...JSON.parse(r.data), id: r.path.split('/')[1], u: r.u, t: r.t, ...(r.st !== 1 ? { wait: r.st } : {}), ...(rep[r.path] ? { rep: rep[r.path] } : {}) });
   return json(out);
 }
 
@@ -79,7 +83,7 @@ async function write(req, env, b) {
     if (col === 'ups') path = 'ups/' + id.split('_')[0] + '_' + me.u;
     const r = await db.prepare('SELECT u FROM docs WHERE path = ?').bind(path).first();
     if (r && !me.owner && (!me.u || r.u !== me.u)) throw new Bad('You can only delete your own posts.', 403);
-    await db.prepare('DELETE FROM docs WHERE path = ?').bind(path).run();
+    await db.batch([db.prepare('DELETE FROM docs WHERE path = ?').bind(path), db.prepare('DELETE FROM reports WHERE path = ?').bind(path)]);
     if (col === 'posts') await db.prepare("DELETE FROM docs WHERE col IN ('replies', 'ups') AND json_extract(data, '$.p') = ?").bind(id).run();
     await bump(db);
     return json({ ok: true });
@@ -120,6 +124,7 @@ async function admin(req, env, b) {
   if (!(await who(req, env)).owner) throw new Bad('Sign in as the owner first.', 403);
   const db = env.DB, path = String(b.path || '');
   if (b.do === 'check') { const { check } = await import('./feed.js'); return json({ ok: true, text: await check(env) }); }
+  if (b.do === 'msgdone') { await db.prepare('DELETE FROM msgs WHERE id = ?').bind(String(b.id || '')).run(); return json({ ok: true }); }
   const r = await db.prepare('SELECT u FROM docs WHERE path = ?').bind(path).first();
   if (!r) throw new Bad('That post has gone.', 404);
   if (b.do === 'ban' && (!r.u || r.u === 'owner')) throw new Bad('You can\'t ban the site owner.');
@@ -211,7 +216,17 @@ async function api(req, env, ctx, url) {
     if (!/^(posts|replies|chat|pics)\/[\w-]+$/.test(path)) throw new Bad('That address isn\'t valid.');
     await env.DB.prepare('INSERT OR IGNORE INTO reports (path, who) VALUES (?, ?)').bind(path, ip).run();
     const n = (await env.DB.prepare('SELECT COUNT(*) c FROM reports WHERE path = ?').bind(path).first()).c;
-    if (n >= 3) { await env.DB.prepare('UPDATE docs SET st = 2 WHERE path = ?').bind(path).run(); await bump(env.DB); }
+    if (n >= 3) await env.DB.prepare('UPDATE docs SET st = 2 WHERE path = ?').bind(path).run();
+    await bump(env.DB); // the owner sees every report, from the first one
+    return json({ ok: true });
+  }
+  // Complaints and appeals. No account needed, so banned members and people who only read can use it too.
+  if (url.pathname === '/api/contact') {
+    if (b.site) throw new Bad('Something went wrong. Try again.');
+    if (!KINDS.includes(b.kind)) throw new Bad('Choose what it\'s about.');
+    const body = clean(b.body, 2000), reply = b.reply ? clean(b.reply, 120) : '';
+    await limit(env.DB, 'c' + ip, 5, 36e5); await limit(env.DB, 'call', 200, 864e5);
+    await env.DB.prepare('INSERT INTO msgs (id, t, kind, body, reply) VALUES (?, ?, ?, ?, ?)').bind(rnd(8), Date.now(), b.kind, body, reply).run();
     return json({ ok: true });
   }
   throw new Bad('Not found.', 404);
