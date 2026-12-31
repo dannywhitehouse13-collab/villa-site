@@ -33,8 +33,7 @@ export const SQUAD = [
 ];
 
 // id, UTC kick-off, opponent, home (1) or away (0), competition
-export const FIX = [['liv1','2026-12-30T20:15Z','Liverpool',1,'Premier League'],
-['bou1','2027-01-02T17:30Z','Bournemouth',0,'Premier League'],
+export const FIX = [['bou1','2027-01-02T17:30Z','Bournemouth',0,'Premier League'],
 ['eve1','2027-01-05T19:30Z','Everton',0,'Premier League'],
 ['brc','2027-01-09T17:45Z','Bristol City',1,'FA Cup'],
 ['mun1','2027-01-16T17:30Z','Manchester United',1,'Premier League'],
@@ -44,11 +43,14 @@ export const FIX = [['liv1','2026-12-30T20:15Z','Liverpool',1,'Premier League'],
 ['ips1','2027-01-30T15:00Z','Ipswich Town',1,'Premier League']];
 
 // Villa players known to be missing a match, when the feed doesn't say so: match date, player, why.
-export const OUT = [['2026-12-30', 'gomes', 'suspended'], ['2026-12-30', 'onana', 'knee ligament injury']];
+export const OUT = [['2027-01-02', 'onana', 'knee ligament injury']];
 
 // Past matches, newest first. Villa's score, stats and `st` pairs come first. `links` must be from a site in embed.js.
 const AV = 'https://www.avfc.co.uk/news/2026/';
 export const MATCHES = [
+{ id: 'liverpool-dec-26', date: '2026-12-30', o: 'Liverpool', h: 1, s: '2–5', r: 'l', c: 'Premier League', v: 'Villa Park', men: [1, 4, 5, 14, 22, 7, 8, 2, 44, 19, 11, 47, 13, 6, 10, 39],
+  goals: [['21', 'Pau Torres, set up by Taylor Harwood-Bellis'], ['26', 'John McGinn, penalty'], ['45+9', 'Trey Nyoni (Liverpool)'], ['62', 'Alexis Mac Allister (Liverpool)'], ['71', 'Federico Chiesa (Liverpool)'], ['87', 'Lewis Koumas (Liverpool)'], ['89', 'Florian Wirtz (Liverpool)']], st: [[40, 60], [18, 22], [7, 10], [9, 5]],
+  links: [[AV + 'december/30/report-aston-villa-liverpool-premier-league', 'Match report'], [AV + 'december/31/postmatch-gallery-defeated-at-villa-park', 'Defeated at Villa Park: gallery']] },
 { id: 'leeds-dec-26', date: '2026-12-26', o: 'Leeds United', h: 1, s: '2–0', r: 'w', c: 'Premier League', v: 'Villa Park', tactics: true, men: [1, 2, 4, 5, 22, 8, 6, 7, 10, 44, 11, 29, 19, 39, 13, 53],
   goals: [['16', 'Nicolas Jackson, set up by Johan Manzambi'], ['28', 'Ilia Gruev own goal']], st: [[59, 41], [20, 9], [6, 4], [5, 5]],
   links: [[AV + 'december/26/report-villa-v-leeds', 'Match report with pictures'], ['https://www.skysports.com/football/video/13627514/aston-villa-2-0-leeds-premier-league-highlights', 'Free highlights']] },
