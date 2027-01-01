@@ -76,3 +76,49 @@ export const MATCHES = [
   goals: [['77', 'Deniz Gül (Galatasaray)']], st: [[54, 46], [3, 9], [0, 2], [1, 5]],
   links: [[AV + 'november/25/gallery-champions-league-action-in-istanbul/', 'Champions League action in Istanbul: gallery']] }
 ];
+
+// Transfers page. `talk` is for reports: each needs a date, a named source and a link, and is shown as not confirmed. Newest first.
+// Move something into `deals` only when a club has confirmed it, and take the report out of `talk`.
+// deals: date, in or out, player, position, other club, fee as reported ('' if none), kind ('' for a permanent move)
+export const TRANSFERS = {
+  window: { name: 'January window', opens: '2027-01-01T00:00Z', closes: '2027-02-01T23:00Z' },
+  checked: '2027-01-01',
+  talk: [
+    { d: '2026-12-31', p: 'Tammy Abraham', dir: 'out', t: 'Short of minutes and said to want a move. Villa are understood to be willing to talk about it.', s: 'Sky Sports', u: 'https://www.skysports.com/football/news/13626605/premier-league-transfer-news-what-every-club-plans-to-do-in-2027-january-window' },
+    { d: '2026-12-31', p: 'Lamare Bogarde', dir: 'out', t: 'Unai Emery is said to be open to letting him go. He has come on once in the league this season.', s: 'Sky Sports', u: 'https://www.skysports.com/football/news/13626605/premier-league-transfer-news-what-every-club-plans-to-do-in-2027-january-window' },
+    { d: '2026-12-31', p: 'A new centre-back', dir: 'in', t: 'Villa could look for a centre-back, and maybe another attacker, but are expected to need players to leave first.', s: 'Sky Sports', u: 'https://www.skysports.com/football/news/13626605/premier-league-transfer-news-what-every-club-plans-to-do-in-2027-january-window' },
+    { d: '2026-12-29', p: 'Alejandro Garnacho', dir: 'out', t: 'Roma are reported to be interested again. Emery has said he wants to leave, but only Chelsea can end the loan early.', s: 'Yahoo Sports, citing Sky in Italy', u: 'https://sports.yahoo.com/soccer/articles/roma-revive-interest-alejandro-garnacho-143504588.html' }
+  ],
+  deals: [
+    ['2027-01-01', 'in', 'Yasin Özcan', 'Defender', 'Beşiktaş', '', 'back from loan'],
+    ['2026-09-02', 'out', 'Leon Bailey', 'Forward', 'Olympiacos', '£3.4m', ''],
+    ['2026-09-01', 'in', 'Taylor Harwood-Bellis', 'Defender', 'Southampton', '£25m', ''],
+    ['2026-09-01', 'in', 'Ibrahim Mbaye', 'Forward', 'Paris Saint-Germain', '£47m', ''],
+    ['2026-08-30', 'out', 'Ollie Watkins', 'Forward', 'Al Hilal', '£50m', ''],
+    ['2026-08-30', 'out', 'Emiliano Martínez', 'Goalkeeper', 'Chelsea', '£7.5m', ''],
+    ['2026-08-28', 'in', 'Nicolas Jackson', 'Forward', 'Chelsea', '£47.5m', ''],
+    ['2026-08-27', 'in', 'Leon Goretzka', 'Midfielder', 'Bayern Munich', 'Free', ''],
+    ['2026-08-21', 'in', 'Aaron Wan-Bissaka', 'Defender', 'West Ham', '', 'loan'],
+    ['2026-08-21', 'out', 'Ezri Konsa', 'Defender', 'Arsenal', '£51m', ''],
+    ['2026-08-19', 'in', 'Zion Suzuki', 'Goalkeeper', 'Parma', '£25.6m', ''],
+    ['2026-08-19', 'in', 'Matteo Ruggeri', 'Defender', 'Atlético Madrid', '£17m', ''],
+    ['2026-08-19', 'out', 'Kosta Nedeljković', 'Defender', 'Rangers', '', 'loan'],
+    ['2026-08-14', 'out', 'Samuel Iling-Junior', 'Forward', 'Bolton', '', 'loan'],
+    ['2026-08-12', 'out', 'Evann Guessand', 'Forward', 'Crystal Palace', '', 'loan'],
+    ['2026-08-09', 'out', 'Lucas Digne', 'Defender', 'Paris Saint-Germain', '£8.5m', ''],
+    ['2026-07-28', 'out', 'Joe Gauci', 'Goalkeeper', 'Lincoln', '', 'loan'],
+    ['2026-07-23', 'in', 'Alejandro Garnacho', 'Forward', 'Chelsea', '', 'loan'],
+    ['2026-07-21', 'out', 'Morgan Rogers', 'Midfielder', 'Chelsea', '£117m', ''],
+    ['2026-07-20', 'in', 'João Gomes', 'Midfielder', 'Wolves', '£34m', ''],
+    ['2026-07-17', 'in', 'Johan Manzambi', 'Midfielder', 'Freiburg', '£52m', ''],
+    ['2026-07-16', 'out', 'Andrés García', 'Defender', 'Getafe', '', 'loan'],
+    ['2026-07-15', 'out', 'Lewis Dobbin', 'Forward', 'Southampton', '£9m', ''],
+    ['2026-07-15', 'out', 'Oliwier Zych', 'Goalkeeper', 'Vitória de Guimarães', '', 'loan'],
+    ['2026-07-14', 'out', 'Youri Tielemans', 'Midfielder', 'Manchester United', '£35m', ''],
+    ['2026-07-01', 'out', 'Enzo Barrenechea', 'Midfielder', 'Benfica', '£10.3m', ''],
+    ['2026-06-29', 'out', 'Donyell Malen', 'Forward', 'Roma', '£21.6m', ''],
+    ['2026-06-15', 'in', 'Modou Kéba Cissé', 'Defender', 'LASK', '£4m', '']
+  ],
+  // new contracts: date announced, player, runs until
+  signed: [['2026-12-25', 'Emiliano Buendía', 2029], ['2026-11-18', 'Amadou Onana', 2031], ['2026-11-17', 'George Hemmings', 2032], ['2026-11-11', 'Ian Maatsen', 2032], ['2026-11-10', 'Victor Lindelöf', 2028]]
+};

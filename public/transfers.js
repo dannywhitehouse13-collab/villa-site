@@ -1,0 +1,18 @@
+// The transfers page, drawn from TRANSFERS in data.js. Reports and confirmed deals are always kept apart.
+import { TRANSFERS as T } from './data.js';
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+export function transfers(box, { ids, fmt, now }) {
+  const date = d => fmt(new Date(d + 'T12:00Z'), { day: 'numeric', month: 'long' }), W = T.window, o = Date.parse(W.opens), c = Date.parse(W.closes), t = now(), days = Math.ceil((c - t) / 864e5);
+  const name = p => { if (!ids[p]) return el('b', '', p); const a = el('a', '', p); a.href = '#player-' + ids[p]; return a; };
+  const sec = (h, sub) => { const s = el('div', 'sec'), k = el('div', 'sh'); k.append(el('h2', '', h)); s.append(k); if (sub) s.append(el('p', 'small tn1', sub)); return s; };
+  const top = el('div', 'tw1'); top.append(el('b', '', t < o ? W.name + ' opens ' + fmt(new Date(o), { weekday: 'long', day: 'numeric', month: 'long' }) : t < c ? W.name + ' is open' : W.name + ' is closed'), el('span', '', t < c ? 'Closes ' + fmt(new Date(c), { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + (t >= o ? ', ' + days + (days === 1 ? ' day' : ' days') + ' left' : '') : 'Deals can still be agreed for the next one.'));
+  const talk = sec('Latest reports', 'These come from news reports. None of them is confirmed by Villa.'), g = el('div', 'trk');
+  for (const r of T.talk) { const a = el('article'), h = el('h3'), s = el('p', 'small'), l = el('a', '', r.s); h.append(name(r.p)); l.href = r.u; l.target = '_blank'; l.rel = 'noopener'; s.append(date(r.d) + '. Source: ', l); a.append(el('span', 'dir ' + r.dir, r.dir === 'in' ? 'Could arrive' : 'Could leave'), h, el('p', '', r.t), s); g.append(a); }
+  talk.append(T.talk.length ? g : el('p', 'sub', 'No reports worth sharing right now.'));
+  const list = l => { const u = el('ul', 'dl'); for (const [d, dir, p, pos, club, fee, kind] of l) { const li = el('li'), i = el('div'); i.append(name(p), el('span', 'small', pos + ', ' + (dir === 'in' ? 'from ' : 'to ') + club)); const r = el('div', 'fee'); r.append(el('b', '', fee || (kind === 'loan' ? 'Loan' : kind === 'back from loan' ? 'Loan ended' : 'Undisclosed')), el('span', 'small', date(d))); li.append(i, r); u.append(li); } return u; };
+  const pair = (s, l) => { const w = el('div', 'lead'); for (const [dir, h] of [['in', 'In'], ['out', 'Out']]) { const x = l.filter(e => e[1] === dir), b = el('div'); b.append(el('h3', '', h + ', ' + x.length), x.length ? list(x) : el('p', 'sub', 'Nobody yet.')); w.append(b); } s.append(w); return s; };
+  const cut = W.opens.slice(0, 10), now1 = T.deals.filter(e => e[0] >= cut), old = T.deals.filter(e => e[0] < cut);
+  const signed = sec('New contracts'), u = el('ul', 'dl'); for (const [d, p, y] of T.signed) { const li = el('li'), i = el('div'), r = el('div', 'fee'); i.append(name(p), el('span', 'small', date(d))); r.append(el('b', '', 'Until ' + y)); li.append(i, r); u.append(li); } signed.append(u);
+  const src = el('p', 'small'); src.style.marginTop = '24px'; const A = (x, h) => { const a = el('a', '', x); a.href = h; return a; }; src.append('Fees are as reported and leave out add-ons. Sources for deals: ', A('Wikipedia', 'https://en.wikipedia.org/wiki/2026%E2%80%9327_Aston_Villa_F.C._season'), ' and ', A('Sports Mole', 'https://www.sportsmole.co.uk/football/aston-villa/transfer-talk/feature/aston-villa-new-signings-january-2027-all-confirmed-ins-and-outs_612144.html'), '. Last checked ' + date(T.checked) + '.');
+  box.replaceChildren(top, talk, pair(sec('Confirmed this window'), now1), pair(sec('Last summer'), old), signed, src);
+}
