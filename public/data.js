@@ -14,7 +14,7 @@ export const SQUAD = [
 ['jackson',11,'Nicolas Jackson','Jackson','Forward',25,'Senegal','6ft 2in','Chelsea, 2026',15,1196,9,1,6.41,7.35,9,233,'The main man up front. He joined in August, in a deal reported to start at £47.5m, as Ollie Watkins left.'],
 ['ruggeri',13,'Matteo Ruggeri','Ruggeri','Defender',24,'Italy','6ft 2in','Atlético Madrid, 2026',4,159,0,0,.03,6.65,2,68,'Left-back whose first months were held up by a hamstring injury picked up at Brentford in October.'],
 ['torres',14,'Pau Torres','Torres','Defender',29,'Spain','6ft 3in','Villarreal, 2023',13,937,0,1,1.22,6.67,5,694,'Left-footed centre-back who is comfortable passing out from the back. He made 13 defensive interventions at Chelsea.'],
-['garnacho',17,'Alejandro Garnacho','Garnacho','Forward',22,'Argentina','5ft 11in','Chelsea, 2026 (loan)',4,34,0,0,.10,6.48,0,18,'Winger on a season-long loan. League minutes have been hard to come by so far.'],
+['garnacho',17,'Alejandro Garnacho','Garnacho','Forward',22,'Argentina','5ft 11in','Chelsea, 2026 (loan)',4,34,0,0,.10,6.48,0,18,'Winger on a season-long loan. League minutes have been hard to come by, and Unai Emery said on Boxing Day that he wants to leave in January.'],
 ['abraham',18,'Tammy Abraham','Abraham','Forward',29,'England','6ft 3in','Beşiktaş, 2026',4,70,0,0,null,6.50,1,18,'Back at Villa Park after scoring 26 goals on loan in 2018–19. He had three goals in all competitions by the end of October.'],
 ['mbaye',19,'Ibrahim Mbaye','Mbaye','Forward',18,'Senegal','6ft 1in','Paris Saint-Germain, 2026',13,337,1,2,.51,6.81,7,140,'Right winger signed for a reported £47m. At the 2026 World Cup he became the youngest African to score at a men\'s finals.'],
 ['maatsen',22,'Ian Maatsen','Maatsen','Defender',24,'Netherlands','5ft 10in','Chelsea, 2024',13,1140,0,0,.90,6.72,39,467,'Attack-minded left-back. He gets through plenty of tackles too.'],
@@ -48,10 +48,10 @@ export const OUT = [['2027-01-02', 'onana', 'knee ligament injury']];
 // Past matches, newest first. Villa's score, stats and `st` pairs come first. `links` must be from a site in embed.js.
 const AV = 'https://www.avfc.co.uk/news/2026/';
 export const MATCHES = [
-{ id: 'liverpool-dec-26', date: '2026-12-30', o: 'Liverpool', h: 1, s: '2–5', r: 'l', c: 'Premier League', v: 'Villa Park', men: [1, 4, 5, 14, 22, 7, 8, 2, 44, 19, 11, 47, 13, 6, 10, 39],
-  goals: [['21', 'Pau Torres, set up by Taylor Harwood-Bellis'], ['26', 'John McGinn, penalty'], ['45+9', 'Trey Nyoni (Liverpool)'], ['62', 'Alexis Mac Allister (Liverpool)'], ['71', 'Federico Chiesa (Liverpool)'], ['87', 'Lewis Koumas (Liverpool)'], ['89', 'Florian Wirtz (Liverpool)']], st: [[40, 60], [18, 22], [7, 10], [9, 5]],
+{ id: 'liverpool-dec-26', date: '2026-12-30', o: 'Liverpool', h: 1, s: '2–5', r: 'l', c: 'Premier League', v: 'Villa Park', tactics: true, men: [1, 4, 5, 14, 22, 7, 8, 2, 44, 19, 11, 47, 13, 6, 10, 39],
+  goals: [['21', 'Pau Torres, set up by Taylor Harwood-Bellis'], ['26', 'John McGinn, penalty'], ['45+8', 'Trey Nyoni (Liverpool)'], ['62', 'Alexis Mac Allister (Liverpool)'], ['71', 'Federico Chiesa (Liverpool)'], ['87', 'Lewis Koumas (Liverpool)'], ['89', 'Florian Wirtz (Liverpool)']], st: [[40, 60], [18, 22], [7, 10], [9, 5]],
   links: [[AV + 'december/30/report-aston-villa-liverpool-premier-league', 'Match report'], [AV + 'december/31/postmatch-gallery-defeated-at-villa-park', 'Defeated at Villa Park: gallery']] },
-{ id: 'leeds-dec-26', date: '2026-12-26', o: 'Leeds United', h: 1, s: '2–0', r: 'w', c: 'Premier League', v: 'Villa Park', tactics: true, men: [1, 2, 4, 5, 22, 8, 6, 7, 10, 44, 11, 29, 19, 39, 13, 53],
+{ id: 'leeds-dec-26', date: '2026-12-26', o: 'Leeds United', h: 1, s: '2–0', r: 'w', c: 'Premier League', v: 'Villa Park', men: [1, 2, 4, 5, 22, 8, 6, 7, 10, 44, 11, 29, 19, 39, 13, 53],
   goals: [['16', 'Nicolas Jackson, set up by Johan Manzambi'], ['28', 'Ilia Gruev own goal']], st: [[59, 41], [20, 9], [6, 4], [5, 5]],
   links: [[AV + 'december/26/report-villa-v-leeds', 'Match report with pictures'], ['https://www.skysports.com/football/video/13627514/aston-villa-2-0-leeds-premier-league-highlights', 'Free highlights']] },
 { id: 'chelsea-dec-26', date: '2026-12-21', o: 'Chelsea', h: 0, s: '2–0', r: 'w', c: 'Premier League', v: 'Stamford Bridge',
