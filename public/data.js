@@ -40,10 +40,14 @@ export const FIX = [['bou1','2027-01-02T17:30Z','Bournemouth',0,'Premier League'
 ['bvb','2027-01-19T20:00Z','Borussia Dortmund',1,'Champions League'],
 ['ful1','2027-01-23T15:00Z','Fulham',0,'Premier League'],
 ['sla','2027-01-27T20:00Z','Slavia Prague',0,'Champions League'],
-['ips1','2027-01-30T15:00Z','Ipswich Town',1,'Premier League']];
+['ips1','2027-01-30T15:00Z','Ipswich Town',1,'Premier League'],
+['sun2','2027-02-06T15:00Z','Sunderland',0,'Premier League'],
+['bou2','2027-02-09T19:30Z','Bournemouth',1,'Premier League'],
+['lee2','2027-02-20T15:00Z','Leeds United',0,'Premier League'],
+['che2','2027-02-28T14:00Z','Chelsea',1,'Premier League']];
 
 // Villa players known to be missing a match, when the feed doesn't say so: match date, player, why.
-export const OUT = [['2027-01-02', 'onana', 'knee ligament injury']];
+export const OUT = [['2027-01-02', 'onana', 'knee ligament injury'], ['2027-01-02', 'mings', 'suspended, appeal lodged']];
 
 // Past matches, newest first. Villa's score, stats and `st` pairs come first. `links` must be from a site in embed.js.
 const AV = 'https://www.avfc.co.uk/news/2026/';
@@ -84,10 +88,10 @@ export const TRANSFERS = {
   window: { name: 'January window', opens: '2027-01-01T00:00Z', closes: '2027-02-01T23:00Z' },
   checked: '2027-01-01',
   talk: [
+    { d: '2026-12-31', p: 'Alejandro Garnacho', dir: 'out', t: 'Reported to have said yes to Roma after a call from their manager, but the clubs have not agreed terms. His loan from Chelsea would have to be ended early first.', s: 'Sports Mole', u: 'https://www.sportsmole.co.uk/football/chelsea/transfer-talk/news/garnacho-agrees-roma-move-as-chelsea-risk-repeat-of-gbp43m-mistake_612247.html' },
     { d: '2026-12-31', p: 'Tammy Abraham', dir: 'out', t: 'Short of minutes and said to want a move. Villa are understood to be willing to talk about it.', s: 'Sky Sports', u: 'https://www.skysports.com/football/news/13626605/premier-league-transfer-news-what-every-club-plans-to-do-in-2027-january-window' },
     { d: '2026-12-31', p: 'Lamare Bogarde', dir: 'out', t: 'Unai Emery is said to be open to letting him go. He has come on once in the league this season.', s: 'Sky Sports', u: 'https://www.skysports.com/football/news/13626605/premier-league-transfer-news-what-every-club-plans-to-do-in-2027-january-window' },
-    { d: '2026-12-31', p: 'A new centre-back', dir: 'in', t: 'Villa could look for a centre-back, and maybe another attacker, but are expected to need players to leave first.', s: 'Sky Sports', u: 'https://www.skysports.com/football/news/13626605/premier-league-transfer-news-what-every-club-plans-to-do-in-2027-january-window' },
-    { d: '2026-12-29', p: 'Alejandro Garnacho', dir: 'out', t: 'Roma are reported to be interested again. Emery has said he wants to leave, but only Chelsea can end the loan early.', s: 'Yahoo Sports, citing Sky in Italy', u: 'https://sports.yahoo.com/soccer/articles/roma-revive-interest-alejandro-garnacho-143504588.html' }
+    { d: '2026-12-31', p: 'A new centre-back', dir: 'in', t: 'Villa could look for a centre-back, and maybe another attacker, but are expected to need players to leave first.', s: 'Sky Sports', u: 'https://www.skysports.com/football/news/13626605/premier-league-transfer-news-what-every-club-plans-to-do-in-2027-january-window' }
   ],
   deals: [
     ['2027-01-01', 'in', 'Yasin Özcan', 'Defender', 'Beşiktaş', '', 'back from loan'],
