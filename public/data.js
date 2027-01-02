@@ -49,6 +49,18 @@ export const FIX = [['bou1','2027-01-02T17:30Z','Bournemouth',0,'Premier League'
 // Villa players known to be missing a match, when the feed doesn't say so: match date, player, why.
 export const OUT = [['2027-01-02', 'onana', 'knee ligament injury'], ['2027-01-02', 'goretzka', 'hamstring injury'], ['2027-01-02', 'mings', 'suspended, appeal lodged']];
 
+// Match preview page: the next match only. It hides itself once `date` no longer matches the next fixture.
+// xi: player ids, and oxi: [number, name]. Both go keeper first, then each line from Villa's/their right to left, and must fit the formation.
+// Line-ups are predictions, so every one needs its source named. info: label and fact. notes: heading and text. src: name and link.
+export const PREVIEW = { date: '2027-01-02',
+  info: [['Kick-off', '17:30, Saturday 2 January'], ['Where', 'Vitality Stadium, Bournemouth'], ['TV', 'Sky Sports Main Event and Premier League, from 17:00'], ['Radio', 'BBC Radio 5 Live']],
+  form: '4-2-3-1', xi: ['suzuki', 'cash', 'harwood-bellis', 'torres', 'maatsen', 'kamara', 'gomes', 'alysson', 'mcginn', 'manzambi', 'jackson'],
+  why: [['How sure is it?', 'We compared four previews. All four pick ten of these players. João Gomes, back from a ban, is in two of them.'], ['Who else could start', 'The other two move McGinn back beside Kamara and bring in Buendía or Mbaye further forward.'], ['Changes from Liverpool', 'With Mings banned, Cash would go back to right-back. Gomes and Alysson would come in, and Mbaye would drop out.']],
+  oform: '4-2-3-1', oxi: [[1, 'Petrovic'], [15, 'Smith'], [5, 'Hill'], [14, 'Silva'], [3, 'Truffert'], [12, 'Adams'], [8, 'Scott'], [37, 'Rayan'], [19, 'Kluivert'], [16, 'Tavernier'], [9, 'Evanilson']],
+  owhy: [['Whose prediction?', 'This is Football365\'s. Two other previews pick Cook and Soler at full-back instead of Smith and Truffert.'], ['Who\'s missing', 'Ryan Christie is banned and Ben Gannon-Doak has concussion. James Hill is a doubt after a head injury.'], ['Who\'s back', 'Adrien Truffert has served his ban, and Amine Adli is expected back from illness.']],
+  notes: [['Alysson loves an away day', 'He has scored in each of his last four away league games, and got two in each of the last two.'], ['Villa travel well', 'They haven\'t lost in seven away league games, and won the last two 6–0 and 2–0.'], ['A score to settle', 'Bournemouth won 3–0 here in the League Cup in October. In the league, Villa are unbeaten in seven against them.']],
+  src: [['Aston Villa', 'https://www.avfc.co.uk/news/2027/january/02/prematch-2027-begins-on-the-south-coast/'], ['Football365', 'https://www.football365.com/match-preview/bournemouth-vs-aston-villa-prediction-unai-emerys-side-to-bounce-back-with-a-win'], ['Aston Villa Review', 'https://www.astonvillareview.com/p/aston-villa-team-news-predicted-xi-bournemouth-premier-league'], ['Khel Now', 'https://khelnow.com/football/bournemouth-vs-aston-villa-preview-premier-league-202701'], ['The Hard Tackle', 'https://thehardtackle.com/round-up/2027/01/02/bournemouth-vs-aston-villa-preview-prediction-probable-lineups-tactics-team-news-key-stats/']] };
+
 // Past matches, newest first. Villa's score, stats and `st` pairs come first. `links` must be from a site in embed.js.
 const AV = 'https://www.avfc.co.uk/news/2026/';
 export const MATCHES = [

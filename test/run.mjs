@@ -135,4 +135,7 @@ assert.equal((await jar()('admin', { do: 'msgdone', id: r.me.msgs[0].id })).s, 4
 { const { TRANSFERS: T } = await import('../public/data.js'); const D = /^\d{4}-\d\d-\d\d$/;
   for (const r of T.talk) assert.ok(D.test(r.d) && r.p && r.t && r.s && /^https:\/\//.test(r.u) && ['in', 'out'].includes(r.dir), 'every report needs a date, a source and a link: ' + r.p);
   for (const x of T.deals) assert.ok(D.test(x[0]) && ['in', 'out'].includes(x[1]) && x.length === 7, 'deal: ' + x[2]); assert.ok(D.test(T.checked) && Date.parse(T.window.opens) < Date.parse(T.window.closes)); }
+{ const { PREVIEW: Q, SQUAD } = await import('../public/data.js'), ids = SQUAD.map(p => p[0]), need = f => 1 + f.split('-').reduce((a, b) => a + +b, 0);
+  assert.equal(need(Q.form), 11); assert.equal(need(Q.oform), 11); assert.equal(new Set(Q.xi).size, 11); assert.ok(Q.xi.every(i => ids.includes(i)), 'preview line-up uses player ids'); assert.equal(Q.oxi.length, 11);
+  assert.ok(/^\d{4}-\d\d-\d\d$/.test(Q.date) && Q.src.length && Q.src.every(x => /^https:\/\//.test(x[1])), 'the preview needs its sources'); }
 console.log('All tests passed'); s.close(); s2.close();
