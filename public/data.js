@@ -47,7 +47,7 @@ export const FIX = [['bou1','2027-01-02T17:30Z','Bournemouth',0,'Premier League'
 ['che2','2027-02-28T14:00Z','Chelsea',1,'Premier League']];
 
 // Villa players known to be missing a match, when the feed doesn't say so: match date, player, why.
-export const OUT = [['2027-01-02', 'onana', 'knee ligament injury'], ['2027-01-02', 'mings', 'suspended, appeal lodged']];
+export const OUT = [['2027-01-02', 'onana', 'knee ligament injury'], ['2027-01-02', 'goretzka', 'hamstring injury'], ['2027-01-02', 'mings', 'suspended, appeal lodged']];
 
 // Past matches, newest first. Villa's score, stats and `st` pairs come first. `links` must be from a site in embed.js.
 const AV = 'https://www.avfc.co.uk/news/2026/';
@@ -88,7 +88,7 @@ export const TRANSFERS = {
   window: { name: 'January window', opens: '2027-01-01T00:00Z', closes: '2027-02-01T23:00Z' },
   checked: '2027-01-02',
   talk: [
-    { d: '2027-01-02', p: 'Alejandro Garnacho', dir: 'out', t: 'Roma are now said to be talking directly to Chelsea about taking him. His Villa loan would be cancelled, but only once Chelsea are happy with the new deal. Villa are also reported to be close to the point where they\'d have to buy him.', s: 'Football365, citing Fabrizio Romano and Ben Jacobs', u: 'https://www.football365.com/news/alejandro-garnacho-aston-villa-now-buy-chelsea-outcast-shock-u-turn-transfer-very-close' },
+    { d: '2027-01-02', p: 'Alejandro Garnacho', dir: 'out', t: 'Villa and Chelsea are reported to be about to meet to end his loan early. Roma are said to lead the race for him, but they want the option to buy while Chelsea want a deal that makes them buy. Nothing has been confirmed by any of the clubs.', s: 'Inside Futbol, citing Orazio Accomando', u: 'https://insidefutbol.com/2027/01/02/in-the-next-few-hours-aston-villa-set-for-imminent-meeting-to-end-loan-deal/737100/' },
     { d: '2027-01-01', p: 'Ruben Loftus-Cheek', dir: 'in', t: 'Villa are reported to be interested in the AC Milan midfielder, whose contract ends in the summer. About €5m could be enough this month, though he may stay in Milan until then.', s: 'Sport Witness, citing Calciomercato', u: 'https://sportwitness.co.uk/around-e5m-can-seal-aston-villa-arrival-versatility-great-for-emery/' },
     { d: '2027-01-01', p: 'Tammy Abraham', dir: 'out', t: 'Coventry are reported to want him, which would reunite him with Frank Lampard, his old Chelsea manager. Villa are said to be ready to let him go. It isn\'t clear whether that would be a loan or a sale.', s: 'TEAMtalk, citing Tom Collomosse', u: 'https://www.teamtalk.com/aston-villa/frank-lampard-says-yes-coventry-reuniting-tammy-abraham-villans' },
     { d: '2027-01-01', p: 'Modou Kéba Cissé', dir: 'out', t: 'Borussia Dortmund, Lyon and Toulouse are all said to have asked about a loan. Villa are reported to have turned them down because they want to keep him.', s: 'TEAMtalk, citing Foot Mercato', u: 'https://www.teamtalk.com/aston-villa/villa-respond-borussia-dortmund-contact-modou-keba-cisse' },
